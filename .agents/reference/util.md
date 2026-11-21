@@ -38,8 +38,10 @@ paths:
 `read_line`、`read_all`、`write_text`、`write_line` 和 `flush` 操作已打开的非空 `FILE*`，由调用方持有流。
 `read_line` 去掉 LF 或 CRLF，返回的空 `Opt` 表示 EOF，空串表示空行。`read_all` 读到 EOF，
 保留流交付的字节。`write_text` 写入传入的文本。`write_line` 在一次持锁期间依次写入文本和换行。
-读失败返回 `std::errc::io_error`，写和刷新失败返回 `false`。
-`util/io.cpp` 管理每次操作的文件锁、Windows 非终端输入模式及断管后的输出缓冲清理。
+读失败返回 `std::errc::io_error`，写和刷新失败返回 `false`。读写前会清除已有的流错误标志；
+正常读到 EOF 后沿用 stdio 的 EOF 状态。刷新成功时保留已有错误标志，供调用方检查。
+`util/io.cpp` 管理每次操作的文件锁和 Windows 非终端输入模式。在 macOS、iOS 和 FreeBSD 上，
+写入或刷新遇到 `EPIPE` 时用 `fpurge` 丢弃输出缓冲，避免关闭时重试。其他平台由 stdio 处理缓冲。
 `IoModule.cpp` 和全局 `println` 在操作返回后将结果转换为 Aria 值或 `IoError`。
 进程信号策略由独立解释器入口或嵌入宿主设置。Unix 宿主可以忽略 `SIGPIPE`，macOS 宿主也可以
 为自有描述符启用 `F_SETNOSIGPIPE`，使断管表现为写入失败。

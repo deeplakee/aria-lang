@@ -68,14 +68,14 @@
 
 | 成员 | 行为 |
 | :--- | :--- |
-| `io.stdin.read_line()` | 读一行并去掉 `LF` 或 `CRLF` 行尾。空行返回 `""`，EOF 返回 `nil`，末尾无换行的一行照常返回。 |
+| `io.stdin.read_line()` | 读一行并去掉 `LF` 或 `CRLF` 行尾。空行返回 `""`，末尾无换行的一行照常返回。输入耗尽后每次调用都返回 `nil`。 |
 | `io.stdin.read_all()` | 读到 EOF，返回剩余文本并保留读到的换行。输入耗尽时返回 `""`。 |
 | `io.stdout.print([value])` / `io.stderr.print([value])` | 有参数时按 `str(value)` 的规则渲染并输出。成功时返回 `nil`。 |
 | `io.stdout.println([value])` / `io.stderr.println([value])` | 渲染并输出，再追加一个换行。省略参数时只写换行，返回 `nil`。 |
-| `io.stdout.flush()` / `io.stderr.flush()` | 刷新对应流的输出缓冲，返回 `nil`。 |
+| `io.stdout.flush()` / `io.stderr.flush()` | 刷新对应流的输出缓冲，成功时返回 `nil`。 |
 
 两种读取方式共享输入位置。读取是同步的，输入未就绪时会等待。全局 `println` 和 `io.stdout`
-使用同一个输出流。交互提示可以先用 `print(prompt)` 输出，再用 `flush()` 刷新后读取。
+使用同一个输出流。交互提示可以先用 `io.stdout.print(prompt)` 输出，再用 `io.stdout.flush()` 刷新后读取。
 Windows 控制台按当前输出代码页解释写入的文本。
 
 读、写或刷新失败时抛可捕获的 `IoError`，消息包含操作和流名，例如

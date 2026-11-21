@@ -79,7 +79,7 @@ notes 解释踩坑原因或被否方案；示意图和必要的不变量推导�
 | `src/compile/**` | `.agents/reference/compile.md` | Token / Lexer / ast / Parser / AstVisitor / FunctionCtx / ModuleCtx / CodeGen / Compiler |
 | `src/bytecode/**` | `.agents/reference/bytecode.md` | code.hpp / CodeUnit / Disassembler |
 | `src/runtime/**` | `.agents/reference/runtime.md` | FrameStack / AriaExeContext 执行上下文本体 / ObjMovement GC 对象壳 / Eval 驱动引擎 / AriaVM 宿主 / Builtins（含异常通道落地状态） |
-| `src/object/**` | `.agents/reference/object.md` | Object / ObjString / ObjFnProto / ObjUpvalue / ObjFunction / ObjClass / ObjInstance / ObjBoundMethod / ObjList / ObjMap / ObjRange / ObjException / ObjModule / ObjMovement / iterator 族 |
+| `src/object/**` | `.agents/reference/object.md` | Object / ObjString / ObjFnProto / ObjUpvalue / ObjFunction / ObjClass / ObjInstance / ObjBoundMethod / ObjList / ObjMap / ObjRange / ObjException / ObjModule / ObjStream / ObjMovement / iterator 族 |
 | `src/memory/**` | `.agents/reference/memory.md` | Buffer / Array / Allocator / RawAlloc / HashTable / InternPool / ShellPool / GC |
 
 **规格 `.agents/reference/specs/`（不自动加载，由对应模块参考指路后 Read）**：

@@ -1,6 +1,6 @@
 ---
 name: aria-object
-description: aria 解释器 object 层模块参考：Object 基类与 is<T>/as<T>/try_as<T> 约定、ObjString（SSO+intern）、ObjFnProto（含捕获描述表 UpvalueDesc）、ObjFunction/ObjUpvalue（闭包）、ObjClass/ObjInstance/ObjBoundMethod（类）、ObjList/ObjMap/ObjRange（集合值）、object/iterator 迭代器族、ObjException、ObjModule、AriaExeContext 执行上下文本体与 ObjMovement GC 对象壳（文件住 runtime 层）。读写 src/object/** 或涉及对象子类型、GC 根纪律、intern 驻留时使用。
+description: aria 解释器 object 层模块参考：Object 基类与 is<T>/as<T>/try_as<T> 约定、ObjString（SSO+intern）、ObjFnProto（含捕获描述表 UpvalueDesc）、ObjFunction/ObjUpvalue（闭包）、ObjClass/ObjInstance/ObjBoundMethod（类）、ObjList/ObjMap/ObjRange（集合值）、object/iterator 迭代器族、ObjException、ObjModule、ObjStream、AriaExeContext 执行上下文本体与 ObjMovement GC 对象壳（文件住 runtime 层）。读写 src/object/** 或涉及对象子类型、GC 根纪律、intern 驻留时使用。
 paths:
   - "src/object/**"
 ---
@@ -28,6 +28,7 @@ paths:
 - `ObjInstance`（`ObjInstance.hpp`）：类实例化的产物（所属类 + 实例字段表）。
 - `ObjBoundMethod`（`ObjBoundMethod.hpp`）：非空 `ObjFunction*` + `Value` 接收者。GC 分别标记函数对象和接收者；内容相等比较函数指针与接收者身份。
 - `ObjModule`（`ObjModule.hpp`）：模块 = 命名空间（一个源文件一个模块），非类。
+- `ObjStream`（`ObjStream.hpp`）：宿主流的 GC 对象壳（`ObjType::STREAM`），语言面 `type(stream)` 返回 `"Stream"`。
 - `ObjException`（`ObjException.hpp`）：VM 检测错误 / 原生报错的装箱载荷；注意 aria 的 `throw` 抛任意 `Value`，不限定本类型。成员解析委托 Exception bootstrap 类（`ctx.exception_class()`，沿链达 Object 根；`message`/`code` face 经此触达、按接收者分派：本类型读原生成员，链上实例经 `load_field` 读 `_message`/`_code` 字段；与其他内建对象经上下文访问器取自身 bootstrap 类同款，本类不持类指针）。`code_` 是错误码数字（i64 单一存储：VM 报错 = 注册表序号，`Error(msg, code)` 码参 = 用户所给 int），双视图消费：`code()` 转 ErrorCode（C++ 消费方，VM 路径 cast 保真）、`numeric_code()` 保 i64（语言面）。
 - `ObjList` / `ObjMap` / `ObjRange`：`[...]` / `{...}` / `a..b` 字面量的运行期载体。
 - 迭代器族（`object/iterator/`）：`ObjIterator` 基类 + 每源一个小子类 `ObjListIterator` / `ObjStringIterator` / `ObjMapIterator` / `ObjRangeIterator`。
@@ -151,7 +152,9 @@ paths:
 - **禁写 `obj->type() == ObjType::X` + `static_cast<X*>(obj)`**--三件套自文档化且 DEBUG 享 dynamic_cast 校验。三件套是 Object 的成员模板，子类型禁定义同名成员（成员调用从派生类作用域起查找，同名即遮蔽）。
 - 从 `Value` 出发的「守卫后使用」用 `value/ObjBridge.hpp` 的 `try_as_obj<T>(v)` 一步收口（非对象 / 类型不符返 nullptr）；分步场合仍先 `v.is_obj()` 再 `v.as_obj()->is/as<X>()`。
 - `obj_tag<T>()`（`Object.hpp`）是 tag↔类 的第二张表，`NativeCallInfo::receiver<T>()` 靠它按 tag 收窄；新增需要 `receiver<T>()` 的类型必须同批扩它，否则命中 `STATIC_UNREACHABLE`（编译期炸）。
-- 迭代器共享 `ObjType::ITERATOR`，`is<T>()` 只支持按族基类 ObjIterator 查询，不能据此区分具体迭代器子类。新增独立对象类型时须同步 ObjType、类型名映射与 is 的映射。
+- 迭代器共享 `ObjType::ITERATOR`，`is<T>()` 只支持按族基类 ObjIterator 查询，不能据此区分具体迭代器子类。
+- 新增独立对象类型时，同步 `ObjType`、`to_string(ObjType)`、`obj_tag<T>()` 和指令画像的类型上界检查。
+  若该类型能作为语言值出现，还要同步 `runtime/builtins/Builtin.cpp` 的 `class_of`，供 `is_a` 查询。
 
 ## 成员访问分离
 

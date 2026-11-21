@@ -1,0 +1,22 @@
+# 标准流经模块表保活，输出方法值保留自己的接收者。
+import "std:io" as io;
+import "std:io" as again;
+
+assert(io === again);
+assert(io.stdin === again.stdin);
+assert(io.stdout !== io.stderr);
+assert(type(io.stdin) == "Stream");
+assert(type(io.stdout) == "Stream");
+assert(type(io.stderr) == "Stream");
+assert(is_a(io.stdin, Object));
+assert(is_a(io.stdout, Object));
+assert(io.stdout.print() == nil);
+
+var report = io.stderr.println;
+def BadDisplay { __str__() { throw "display failed"; } }
+var caught = false;
+try { report(BadDisplay()); } catch (error) {
+    assert(error == "display failed");
+    caught = true;
+}
+assert(caught);

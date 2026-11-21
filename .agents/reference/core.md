@@ -57,7 +57,13 @@ paths:
 
 ## `main.cpp`
 
-**aria 解释器进程入口**。`int main(argc, argv)` 设 isocline 历史、把 `argc/argv` 透传 `cli_dispatch`（见 `interpreter.hpp`），传入 isocline 行读取器（`ic_readline(kProductName.data())` + `free`，`exit`/`quit`/EOF 结束 REPL）。本身不含分发/编译/执行逻辑。退出码 = `cli_dispatch` 的返回值（0 成功 / 1 任何错误）；REPL 是例外：行内错误只渲染到 stderr、循环继续，进程最终仍返 0。
+**aria 解释器进程入口**。`main` 在 Unix 上忽略 `SIGPIPE`，使断管经写入失败报告。信号设置属于
+独立可执行程序入口，嵌入时由宿主选择进程信号策略。
+`main` 设置 isocline 历史、将参数透传给 `cli_dispatch`，并提供 isocline 行读取器
+（`ic_readline` + `free`，`exit`/`quit`/EOF 结束 REPL）。
+入口在分发结束后显式刷新 stdout 和 stderr。分发抛出 `std::system_error`、任一刷新失败，或流上仍有
+错误标记时，退出码为 1，否则取分发结果。脚本捕获 `IoError` 后仍可正常退出 0。REPL 行内错误写到
+stderr 后继续读取。
 
 ## `interpreter.hpp` / `interpreter.cpp`
 

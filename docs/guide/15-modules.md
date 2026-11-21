@@ -38,6 +38,27 @@ true
 项目中的 `math.aria` 可以用 `import "math" as local_math;` 单独导入。标准库成员同样只读。
 数学函数和常量见[标准库参考](17-builtin-reference.md#stdmath-数学模块)。
 
+`std:io` 提供进程的标准流。把下面的脚本保存为 `main.aria`，用 `build/aria main.aria < input.txt`
+运行。脚本逐行读取输入文件，把含有 `error` 的行写到 stdout，把匹配数写到 stderr。
+
+<!-- skip -->
+```aria
+import "std:io" as io;
+
+var matches = 0;
+while (true) {
+    var line = io.stdin.read_line();
+    if (line == nil) { break; }
+    if (line.contains("error")) {
+        println(line);
+        matches += 1;
+    }
+}
+io.stderr.println("${matches} matches");
+```
+
+[标准流接口参考](17-builtin-reference.md#stdio-标准流模块)列出了读取、输出和刷新的方法。
+
 ## 双文件起步
 
 目录布局（本章所有例子都在同一目录下跑 `build/aria main.aria`）：

@@ -1,6 +1,7 @@
 #include "runtime/builtins/Builtin.hpp"
 
 #include <chrono>
+#include <cstdio>
 
 #include "error/ErrorCode.hpp"
 #include "memory/GC.hpp"
@@ -123,17 +124,21 @@ namespace aria {
         }
 
         bool fn_println(const NativeCallInfo& info) {
-            auto& ctx = info.ctx();
-            if (const auto argc = info.size(); argc > 1) {
+            auto&      ctx  = info.ctx();
+            const auto argc = info.size();
+            if (argc > 1) {
                 return ctx.arity_error_range(argc, 0, 1);
-            } else if (argc == 1) {
-                const auto str = Eval::stringify(ctx, info[0]);
-                if (!str) {
+            }
+            auto text = StringView{};
+            if (argc == 1) {
+                const auto rendered = Eval::stringify(ctx, info[0]);
+                if (!rendered) {
                     return false;
                 }
-                io::println("{}", str->view());
-            } else {
-                io::println();
+                text = rendered->view();
+            }
+            if (!io::write_line(stdout, text)) {
+                return ctx.fail(ErrorCode::IoError, "cannot write to 'stdout'");
             }
             info.set_return_val(Value::nil_val());
             return true;

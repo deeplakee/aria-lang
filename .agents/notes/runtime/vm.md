@@ -33,6 +33,10 @@ VM 的状态按「谁拥有」切两层，判据是「每个解释器实例共�
 
 **不设 `SETUP_EXCEPT`/`END_EXCEPT`**：try 范围与 handler 走 CodeUnit 记录表。
 
+**macOS 断管后的退出刷新**。`fflush` 失败后，stdio 可能保留输出缓冲并在退出时重试。脚本捕获
+`IoError` 后，重试仍可能触发 `SIGPIPE`。清理缓冲须识别 `EPIPE`，宿主忽略信号或已经有待处理的
+`SIGPIPE` 时也需要清理。
+
 ## 3. 已否决的方案（勿重提，除非测量条件变了）
 
 **值栈复用 `FrameStack<Value, N>`**。帧栈是 acquire/pop/truncate 的槽位语义，值栈热路径要 push/peek(k)/`Value*` 寻址（callee 的参数就躺在栈顶、直接当它的 slots 区）。语义不重合，故值栈自持 GC 分配的 `Buffer<Value>` + `top_`。

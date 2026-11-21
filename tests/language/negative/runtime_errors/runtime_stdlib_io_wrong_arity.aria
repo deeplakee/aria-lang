@@ -1,0 +1,3 @@
+# read_line 只接受零个实参，应在访问 stdin 前校验元数。
+import "std:io" as io;
+io.stdin.read_line("prompt");

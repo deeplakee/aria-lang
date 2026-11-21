@@ -1,0 +1,2 @@
+import "std:io" as io;
+io.stdout.print("first", "second");

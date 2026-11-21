@@ -79,5 +79,10 @@ target_include_directories(aria_tests PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 # interpreter.cpp 实现 cli_dispatch,属 CLI 层归 aria 可执行(不进 aria_core);测试需其符号,单独编入。
 target_sources(aria_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/interpreter.cpp)
 
+# 标准流退出测试须运行实际的解释器入口。
+add_dependencies(aria_tests aria)
+set_property(SOURCE runtime/test_interpreter.cpp APPEND PROPERTY
+        COMPILE_DEFINITIONS ARIA_TEST_EXECUTABLE="$<TARGET_FILE:aria>")
+
 include(GoogleTest)
 gtest_discover_tests(aria_tests DISCOVERY_MODE PRE_TEST)

@@ -10,7 +10,7 @@
 | :--- | :--- | :--- |
 | `type(v)` | 1 | 返回 v 的类型名字符串（见下表） |
 | `str(v)` | 1 | 返回 v 的可读渲染字符串（与 `println` 渲染同一套；对象可经 `__str__` 钩子定制，第 13 章） |
-| `println([v])` | 0..1 | 打印 v（省参只输出换行），返回 nil |
+| `println([v])` | 0..1 | 打印 v（省参只输出换行），成功时返回 `nil`，写入失败时抛 `IoError` |
 | `assert(cond[, msg])` | 1..2 | cond 为真返回 nil；为假抛 `AssertionFailed`。msg 为字符串时进错误消息，非字符串静默忽略 |
 | `clock()` | 0 | 返回 f64 单调时钟秒数。**只有两次读数相减有意义**（起点未规定），用于自测耗时 |
 | `Error(message[, code])` | 1..2 | 造一个异常对象（`type == "Exception"`）：`message` 为所给字符串原样；`code` 可选，整数错误码原样携带（`e.code()` 即其值）；实参类型不符报 `TypeMismatch`（见[异常章](14-exceptions.md)） |
@@ -29,6 +29,7 @@
 | aria / 原生函数 | `"Function"` |
 | 类 / 实例 | `"Class"` / `"Instance"`（不区分类名） |
 | 模块 | `"Module"` |
+| 标准流 | `"Stream"` |
 | 协程 | `"Coroutine"` |
 | VM 运行期错误装箱 | `"Exception"` |
 
@@ -59,6 +60,33 @@
 | `is_inf(x)` | 正负无穷返回 `true`，其余数值返回 `false`。 |
 
 四种取整函数遇到 NaN 时返回 NaN，遇到无穷值时保留符号。
+
+## std:io 标准流模块
+
+用 `import "std:io" as io;` 导入。`io.stdin`、`io.stdout` 和 `io.stderr` 分别对应进程的标准输入、
+标准输出和标准错误。
+
+| 成员 | 行为 |
+| :--- | :--- |
+| `io.stdin.read_line()` | 读一行并去掉 `LF` 或 `CRLF` 行尾。空行返回 `""`，EOF 返回 `nil`，末尾无换行的一行照常返回。 |
+| `io.stdin.read_all()` | 读到 EOF，返回剩余文本并保留读到的换行。输入耗尽时返回 `""`。 |
+| `io.stdout.print([value])` / `io.stderr.print([value])` | 有参数时按 `str(value)` 的规则渲染并输出。成功时返回 `nil`。 |
+| `io.stdout.println([value])` / `io.stderr.println([value])` | 渲染并输出，再追加一个换行。省略参数时只写换行，返回 `nil`。 |
+| `io.stdout.flush()` / `io.stderr.flush()` | 刷新对应流的输出缓冲，返回 `nil`。 |
+
+两种读取方式共享输入位置。读取是同步的，输入未就绪时会等待。全局 `println` 和 `io.stdout`
+使用同一个输出流。交互提示可以先用 `print(prompt)` 输出，再用 `flush()` 刷新后读取。
+Windows 控制台按当前输出代码页解释写入的文本。
+
+读、写或刷新失败时抛可捕获的 `IoError`，消息包含操作和流名，例如
+`Runtime: IoError cannot flush 'stdout'`。值渲染时抛出的异常按原值传播。
+缓冲的输出可能到调用 `flush()` 时才报告写入失败。需要在脚本中捕获此类错误时，在
+`try` 中显式调用 `flush()`。独立解释器返回前会检查 stdout 和 stderr 的缓冲输出，
+刷新失败时以退出码 1 退出。
+
+独立解释器在 Unix 上忽略 `SIGPIPE`，断管由写入或刷新操作报告。嵌入 C++ 应用时，
+信号策略由宿主指定。Unix 宿主可以忽略 `SIGPIPE`，macOS 宿主也可以为自己管理的输出描述符
+启用 `F_SETNOSIGPIPE`，使写入断开的管道时能把错误交给脚本处理。
 
 ## Coroutine 类方法（4 个）
 

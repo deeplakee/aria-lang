@@ -36,6 +36,7 @@
 #include "runtime/builtins/RangeClass.hpp"
 #include "runtime/builtins/StringClass.hpp"
 #include "runtime/opcode_profile.hpp"
+#include "runtime/stdlib/IoModule.hpp"
 #include "runtime/stdlib/MathModule.hpp"
 #include "util/fs.hpp"
 #include "util/io.hpp"
@@ -304,6 +305,7 @@ namespace aria {
     ObjModule* AriaVM::load_stdlib_module(ObjString* module_key) {
         static constexpr Pair<StringView, void (*)(AriaVM&, ObjModule*)> kStdlibModules[] = {
                 {"std:math", stdlib::register_math_exports},
+                {"std:io", stdlib::register_io_exports},
         };
         const auto name = module_key->view();
         for (const auto& [registered_name, register_exports]: kStdlibModules) {

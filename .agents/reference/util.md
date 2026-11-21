@@ -40,6 +40,9 @@ paths:
 保留流交付的字节。`write_text` 写入传入的文本。`write_line` 在一次持锁期间依次写入文本和换行。
 读失败返回 `std::errc::io_error`，写和刷新失败返回 `false`。
 `util/io.cpp` 管理每次操作的文件锁、Windows 非终端输入模式及断管后的输出缓冲清理。
+`IoModule.cpp` 和全局 `println` 在操作返回后将结果转换为 Aria 值或 `IoError`。
+进程信号策略由独立解释器入口或嵌入宿主设置。Unix 宿主可以忽略 `SIGPIPE`，macOS 宿主也可以
+为自有描述符启用 `F_SETNOSIGPIPE`，使断管表现为写入失败。
 
 ## `util/str.hpp`
 

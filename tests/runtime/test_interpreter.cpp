@@ -3,6 +3,9 @@
 // 验证跨行全局持久与逐行容错。错误路径会向 stderr 输出（正常，同 test_interpret）。
 #include <gtest/gtest.h>
 
+#include <csignal>
+#include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -10,6 +13,16 @@
 #include <string_view>
 
 #include "interpreter.hpp"
+#include "sys.hpp"
+
+#ifdef SYS_WINDOWS
+    #include <fcntl.h>
+    #include <format>
+    #include <io.h>
+    #include <process.h>
+#else
+    #include <unistd.h>
+#endif
 
 using aria::cli_dispatch;
 using aria::i32;
@@ -17,6 +30,9 @@ using aria::LineReader;
 using aria::String;
 
 namespace {
+
+    constexpr i32 kIoTestSetupFailure = 125;
+    const auto    kIoTestDirectory    = std::filesystem::path{ARIA_TEST_EXECUTABLE}.parent_path();
 
     // 写临时 .aria 文件，返回绝对路径（testing::TempDir() 测试结束自动清理）。
     std::string write_tmp_aria(const std::string_view name, const std::string_view content) {
@@ -53,6 +69,51 @@ namespace {
         return cli_dispatch(static_cast<i32>(argv.size()), argv.data(), std::move(reader));
     }
 
+    void redirect_input(const String& path, const char* mode) {
+#ifdef SYS_WINDOWS
+        std::FILE* stream;
+        if (freopen_s(&stream, path.c_str(), mode, stdin) != 0) {
+#else
+        if (std::freopen(path.c_str(), mode, stdin) == nullptr) {
+#endif
+            std::_Exit(kIoTestSetupFailure);
+        }
+    }
+
+    void redirect_to_broken_pipe(const i32 descriptor) {
+        i32 pipe_descriptors[2];
+#ifdef SYS_WINDOWS
+        if (_pipe(pipe_descriptors, 4096, _O_BINARY) != 0) {
+            std::_Exit(kIoTestSetupFailure);
+        }
+        if (_close(pipe_descriptors[0]) != 0 || _dup2(pipe_descriptors[1], descriptor) != 0 ||
+            _close(pipe_descriptors[1]) != 0) {
+            std::_Exit(kIoTestSetupFailure);
+        }
+#else
+        if (pipe(pipe_descriptors) != 0) {
+            std::_Exit(kIoTestSetupFailure);
+        }
+        if (close(pipe_descriptors[0]) != 0 || dup2(pipe_descriptors[1], descriptor) < 0 ||
+            close(pipe_descriptors[1]) != 0) {
+            std::_Exit(kIoTestSetupFailure);
+        }
+#endif
+    }
+
+    [[noreturn]] void run_cli_script(const String& path) {
+#ifdef SYS_WINDOWS
+        // _wspawnv 将参数拼成命令行，脚本路径须保留为一个参数。
+        const auto     quoted_path = std::format(L"\"{}\"", std::filesystem::path{path}.wstring());
+        const wchar_t* args[]      = {L"aria", quoted_path.c_str(), nullptr};
+        const auto     status      = _wspawnv(_P_WAIT, L"" ARIA_TEST_EXECUTABLE, args);
+        std::_Exit(status == -1 ? kIoTestSetupFailure : static_cast<i32>(status));
+#else
+        execl(ARIA_TEST_EXECUTABLE, "aria", path.c_str(), static_cast<const char*>(nullptr));
+        std::_Exit(kIoTestSetupFailure);
+#endif
+    }
+
 } // namespace
 
 // --help/-h：短路、打印帮助、退出码 0。
@@ -80,6 +141,148 @@ TEST(CliDispatch, EvalOk) { EXPECT_EQ(run_dispatch({"--eval", "assert(1 + 2 * 3 
 
 // -e 短形式等价。
 TEST(CliDispatch, EvalShortForm) { EXPECT_EQ(run_dispatch({"-e", "assert(7 * 6 == 42);"}, eof_reader()), 0); }
+
+TEST(CliDispatch, WritesStandardStreamsInOrder) {
+    testing::internal::CaptureStdout();
+    testing::internal::CaptureStderr();
+    const auto status = run_dispatch({"-e", R"(
+        import "std:io" as io;
+        def Label { __str__() { return "label"; } }
+        var report = io.stderr.println;
+        assert(report(Label()) == nil);
+        assert(io.stderr.print("diagnostic") == nil);
+        assert(io.stderr.print() == nil);
+        assert(io.stderr.println() == nil);
+        assert(io.stderr.flush() == nil);
+        assert(io.stdout.print("first ") == nil);
+        assert(io.stdout.print() == nil);
+        assert(println("second") == nil);
+        assert(io.stdout.println(3) == nil);
+        assert(io.stdout.println() == nil);
+        assert(println() == nil);
+        assert(io.stdout.flush() == nil);
+    )"},
+                                     eof_reader());
+    const auto output = testing::internal::GetCapturedStdout();
+    const auto errors = testing::internal::GetCapturedStderr();
+    EXPECT_EQ(status, 0);
+    EXPECT_EQ(output, "first second\n3\n\n\n");
+    EXPECT_EQ(errors, "label\ndiagnostic\n");
+}
+
+TEST(CliStdIoDeathTest, ReadsStandardInput) {
+    const auto path = (kIoTestDirectory / "aria_std_io_input.txt").string();
+    {
+        std::ofstream input{path, std::ios::binary};
+        input << "  first  \r\r\n\nheader\r\n" << String(9000, 'x') << "\r\nlast";
+    }
+
+    EXPECT_EXIT(
+            {
+                redirect_input(path, "r");
+                const auto status = run_dispatch({"-e", R"(
+                    import "std:io" as io;
+                    var read = io.stdin.read_line;
+                    assert(read() == "  first  \r");
+                    assert(read() == "");
+                    assert(read() == "header");
+                    assert(read() == "x" * 9000);
+                    assert(read() == "last");
+                    assert(read() == nil);
+                    assert(io.stdin.read_all() == "");
+                )"},
+                                                 eof_reader());
+                if (status != 0) {
+                    std::_Exit(status);
+                }
+
+                redirect_input(path, "r");
+                std::_Exit(run_dispatch({"-e", R"(
+                    import "std:io" as io;
+                    assert(io.stdin.read_line() == "  first  \r");
+                    assert(io.stdin.read_all() == "\nheader\r\n" + "x" * 9000 + "\r\nlast");
+                    assert(io.stdin.read_line() == nil);
+                )"},
+                                        eof_reader()));
+            },
+            testing::ExitedWithCode(0), "");
+    std::filesystem::remove(path);
+}
+
+TEST(CliStdIoDeathTest, ReportsIoFailuresAndExitFlushFailure) {
+    const auto input  = (kIoTestDirectory / "aria_std_io_write_only.txt").string();
+    const auto script = (kIoTestDirectory / "aria_std_io_failure.aria").string();
+    std::ofstream{script} << R"(
+        import "std:io" as io;
+        for (read in [io.stdin.read_line, io.stdin.read_all]) {
+            var failed = false;
+            try { read(); } catch (error) {
+                assert(error.message() == "Runtime: IoError cannot read from 'stdin'");
+                failed = true;
+            }
+            assert(failed);
+        }
+        var text = "x" * 2000000;
+        for (write in [io.stdout.print, io.stdout.println, println]) {
+            var failed = false;
+            try { write(text); } catch (error) {
+                assert(error.message() == "Runtime: IoError cannot write to 'stdout'");
+                failed = true;
+            }
+            assert(failed);
+        }
+        assert(io.stdout.print("buffered") == nil);
+        var flush_failed = false;
+        try { io.stdout.flush(); } catch (error) {
+            assert(error.message() == "Runtime: IoError cannot flush 'stdout'");
+            flush_failed = true;
+        }
+        assert(flush_failed);
+        assert(io.stdout.print("buffered at exit") == nil);
+        io.stderr.println("script finished");
+    )";
+
+    EXPECT_EXIT(
+            {
+                redirect_input(input, "wb");
+                redirect_to_broken_pipe(1);
+                run_cli_script(script);
+            },
+            testing::ExitedWithCode(1), "script finished");
+    std::filesystem::remove(input);
+    std::filesystem::remove(script);
+}
+
+TEST(CliStdIoDeathTest, ExitsWhenErrorOutputFails) {
+    const auto    script = (kIoTestDirectory / "aria_std_io_error_reporting.aria").string();
+    std::ofstream source{script};
+    source << "1 / 0;";
+    source.close();
+    ASSERT_TRUE(source);
+    EXPECT_EXIT(
+            {
+                redirect_to_broken_pipe(2);
+                run_cli_script(script);
+            },
+            testing::ExitedWithCode(1), "");
+    std::filesystem::remove(script);
+}
+
+#ifndef SYS_WINDOWS
+TEST(CliDispatch, PreservesHostSigpipeDisposition) {
+    struct sigaction action{};
+    action.sa_handler = SIG_DFL;
+    ASSERT_EQ(sigemptyset(&action.sa_mask), 0);
+    struct sigaction previous{};
+    ASSERT_EQ(sigaction(SIGPIPE, &action, &previous), 0);
+
+    EXPECT_EQ(run_dispatch({"-e", R"(import "std:io" as io; assert(io.stdout.print() == nil);)"}, eof_reader()), 0);
+    struct sigaction current{};
+    EXPECT_EQ(sigaction(SIGPIPE, nullptr, &current), 0);
+    EXPECT_EQ(current.sa_handler, SIG_DFL);
+    EXPECT_EQ(sigaction(SIGPIPE, &previous, nullptr), 0);
+}
+#endif
 
 // --eval 编译错误（语法）-> 1。
 TEST(CliDispatch, EvalCompileError) { EXPECT_EQ(run_dispatch({"-e", "var = ;"}, eof_reader()), 1); }

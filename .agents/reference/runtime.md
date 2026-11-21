@@ -23,7 +23,7 @@ paths:
 | `runtime/Eval.hpp` / `.cpp` | 指令循环、调用、显示渲染和异常派发 |
 | `runtime/NativeCallInfo.hpp` | 原生调用的实参、接收者与返回槽视图 |
 | `runtime/builtins/` | 全局内建与类型方法面，注册规则见 [object.md](object.md#内置类型的成员面) |
-| `runtime/stdlib/` | 原生标准库模块的公开函数和常量 |
+| `runtime/stdlib/` | 原生标准库模块的成员与注册 |
 | `runtime/value_register.hpp` / `runtime/str_table.hpp` | 值寄存器与运行期常量串注册表 |
 | `runtime/opcode_profile.hpp` / `.cpp` | 可选指令频度探针 |
 
@@ -163,6 +163,12 @@ concat_values 可以借用容器缓冲，但渲染中用户代码修改该容器
 `Eval::import_file_module` 用 `AriaVM::resolve_module` 返回的规范路径查缓存。未命中时由对应的 VM
 加载方法完成加载并入表。原生模块直接压栈，文件模块为入口原型创建调用帧。
 完整链路见 [import 规格](specs/import.md)。
+
+`std:io` 的读取方法共用 stdin 的 stdio 缓冲。Windows 读取重定向输入时临时切换到二进制模式，
+使逐行读取可以识别原始行尾。流输出有实参时经 `Eval::stringify` 渲染后写入相应的 `FILE*`。
+空调用 `print()` 直接返回 `nil`，空调用 `println()` 只写换行。stdout 和全局 `println` 共用缓冲。
+流方法和全局 `println` 在操作失败时经 `ctx.fail` 抛出 `IoError`。
+独立解释器的信号和退出刷新策略见 [core.md](core.md#maincpp)。
 
 ### 协程
 

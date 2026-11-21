@@ -87,6 +87,7 @@ namespace aria {
     X(StackOverflow, Runtime)               /* recursion too deep */                                                \
     X(CircularImport, Runtime)              /* import cycle */                                                      \
     X(IntegerOverflow, Runtime)             /* integer result beyond i48 */                                         \
+    X(IoError, Runtime)                     /* standard stream read, write or flush failed */                       \
     /* ========== INTERNAL ERROR (interpreter invariants) ========== */                                             \
     X(Unreachable, Internal)     /* code that should be unreachable ran */                                          \
     X(AssertionFailed, Internal) /* language assert() builtin failed (sole producer) */                             \
@@ -103,8 +104,7 @@ namespace aria {
     X(TooManyParameters, Resource) /* too many parameters (arity is u8) */                                          \
     X(TooManyUpvalues, Resource)   /* too many upvalues */                                                          \
     X(TooManyElements, Resource)   /* too many elements (MAKE_LIST/MAKE_MAP u16, BUILD_STRING u8) */                \
-    X(SourceTooLarge, Resource)    /* single source file too large */                                               \
-    X(IoError, Runtime)            /* standard stream read, write or flush failed */
+    X(SourceTooLarge, Resource)    /* single source file too large */
 
 #define ARIA_ERROR_ENUM(name, category) name,
     enum class ErrorCode : u8 { ARIA_ERROR_LIST(ARIA_ERROR_ENUM) };

@@ -182,6 +182,7 @@ namespace aria::io {
 
     bool flush(std::FILE* stream) {
         const StreamLock lock{stream};
+        errno = 0;
         if (std::fflush(stream) == EOF) {
             discard_broken_pipe_buffer(stream, errno);
             std::clearerr(stream);

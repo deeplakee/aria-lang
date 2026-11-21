@@ -114,13 +114,20 @@ TEST(Io, FlushDiscardsBrokenPipeBufferWithSignalIgnored) {
 }
 
     #ifdef SYS_MACOS
-TEST(Io, FlushPreservesUnrelatedSigpipe) {
-    const auto write_with_io_error = [](void* cookie, const char* buffer, const i32 count) -> i32 {
-        std::ignore = std::raise(SIGPIPE);
-        errno       = EIO;
-        return -1;
+TEST(Io, FlushPreservesUnrelatedSigpipeAndBufferedOutput) {
+    i32        write_attempts   = 0;
+    const auto fail_first_write = [](void* cookie, const char* buffer, const i32 count) -> i32 {
+        auto& attempts = *static_cast<i32*>(cookie);
+        if (++attempts == 1) {
+            // 模拟未设置 errno 的写入失败，并保留独立的信号。
+            const auto previous_error = errno;
+            std::ignore               = std::raise(SIGPIPE);
+            errno                     = previous_error;
+            return -1;
+        }
+        return count;
     };
-    const auto stream = funopen(nullptr, nullptr, write_with_io_error, nullptr, nullptr);
+    const auto stream = funopen(&write_attempts, nullptr, fail_first_write, nullptr, nullptr);
     ASSERT_NE(stream, nullptr);
 
     static volatile std::sig_atomic_t was_sigpipe_delivered = 0;
@@ -137,9 +144,12 @@ TEST(Io, FlushPreservesUnrelatedSigpipe) {
     EXPECT_EQ(std::setvbuf(stream, buffer, _IOFBF, sizeof(buffer)), 0);
     EXPECT_NE(std::fputs("buffered", stream), EOF);
     was_sigpipe_delivered = 0;
+    errno                 = EPIPE;
     EXPECT_FALSE(io::flush(stream));
     EXPECT_TRUE(was_sigpipe_delivered != 0);
-    std::ignore = std::fclose(stream);
+    EXPECT_EQ(write_attempts, 1);
+    EXPECT_EQ(std::fclose(stream), 0);
+    EXPECT_EQ(write_attempts, 2);
     EXPECT_EQ(sigaction(SIGPIPE, &previous, nullptr), 0);
 }
     #endif

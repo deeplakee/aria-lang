@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -17,7 +18,6 @@
 
 #ifdef SYS_WINDOWS
     #include <fcntl.h>
-    #include <format>
     #include <io.h>
     #include <process.h>
 #else
@@ -28,13 +28,58 @@ using aria::cli_dispatch;
 using aria::i32;
 using aria::LineReader;
 using aria::String;
+using aria::StringView;
 
 namespace {
 
-    constexpr i32 kIoTestSetupFailure = 125;
-    const auto    kIoTestDirectory    = std::filesystem::path{ARIA_TEST_EXECUTABLE}.parent_path();
+    constexpr i32  kIoTestSetupFailure = 125;
+    constexpr auto kIoTestProcessId    = "ARIA_TEST_INTERNAL_STDIO_PROCESS_ID";
 
-    // 写临时 .aria 文件，返回绝对路径（testing::TempDir() 测试结束自动清理）。
+    i32 set_io_test_process_id(const char* value) {
+#ifdef SYS_WINDOWS
+        return _putenv_s(kIoTestProcessId, value ? value : "");
+#else
+        return value ? setenv(kIoTestProcessId, value, 1) : unsetenv(kIoTestProcessId);
+#endif
+    }
+
+    class CliStdIoDeathTest : public testing::Test {
+    protected:
+        void SetUp() override {
+            // 重新执行的死亡测试子进程沿用父进程的临时文件前缀。
+            if (const auto* inherited_process_id = std::getenv(kIoTestProcessId)) {
+                process_id_ = inherited_process_id;
+                ASSERT_FALSE(process_id_.empty());
+                ASSERT_EQ(process_id_.find_first_not_of("0123456789"), String::npos);
+                return;
+            }
+#ifdef SYS_WINDOWS
+            const auto process_id = _getpid();
+#else
+            const auto process_id = getpid();
+#endif
+            process_id_         = std::format("{}", process_id);
+            has_set_process_id_ = true;
+            ASSERT_EQ(set_io_test_process_id(process_id_.c_str()), 0);
+        }
+
+        void TearDown() override {
+            if (has_set_process_id_) {
+                EXPECT_EQ(set_io_test_process_id(nullptr), 0);
+            }
+        }
+
+        String io_test_path(const StringView filename) const {
+            const auto name = std::format("aria_{}_{}", process_id_, filename);
+            return (std::filesystem::path{testing::TempDir()} / name).string();
+        }
+
+    private:
+        String process_id_;
+        bool   has_set_process_id_ = false;
+    };
+
+    // 写临时 .aria 文件，返回路径。
     std::string write_tmp_aria(const std::string_view name, const std::string_view content) {
         const auto    path = (std::filesystem::path{testing::TempDir()} / name).string();
         std::ofstream f{path};
@@ -170,12 +215,12 @@ TEST(CliDispatch, WritesStandardStreamsInOrder) {
     EXPECT_EQ(errors, "label\ndiagnostic\n");
 }
 
-TEST(CliStdIoDeathTest, ReadsStandardInput) {
-    const auto path = (kIoTestDirectory / "aria_std_io_input.txt").string();
-    {
-        std::ofstream input{path, std::ios::binary};
-        input << "  first  \r\r\n\nheader\r\n" << String(9000, 'x') << "\r\nlast";
-    }
+TEST_F(CliStdIoDeathTest, ReadsStandardInput) {
+    const auto    path = io_test_path("ReadsStandardInput.txt");
+    std::ofstream input{path, std::ios::binary};
+    input << "  first  \r\r\n\nheader\r\n" << String(9000, 'x') << "\r\nlast";
+    input.close();
+    ASSERT_TRUE(input);
 
     EXPECT_EXIT(
             {
@@ -209,10 +254,11 @@ TEST(CliStdIoDeathTest, ReadsStandardInput) {
     std::filesystem::remove(path);
 }
 
-TEST(CliStdIoDeathTest, ReportsIoFailuresAndExitFlushFailure) {
-    const auto input  = (kIoTestDirectory / "aria_std_io_write_only.txt").string();
-    const auto script = (kIoTestDirectory / "aria_std_io_failure.aria").string();
-    std::ofstream{script} << R"(
+TEST_F(CliStdIoDeathTest, ReportsIoFailuresAndExitFlushFailure) {
+    const auto    input  = io_test_path("ReportsIoFailuresAndExitFlushFailure.txt");
+    const auto    script = io_test_path("ReportsIoFailuresAndExitFlushFailure.aria");
+    std::ofstream source{script};
+    source << R"(
         import "std:io" as io;
         for (read in [io.stdin.read_line, io.stdin.read_all]) {
             var failed = false;
@@ -241,6 +287,8 @@ TEST(CliStdIoDeathTest, ReportsIoFailuresAndExitFlushFailure) {
         assert(io.stdout.print("buffered at exit") == nil);
         io.stderr.println("script finished");
     )";
+    source.close();
+    ASSERT_TRUE(source);
 
     EXPECT_EXIT(
             {
@@ -253,8 +301,8 @@ TEST(CliStdIoDeathTest, ReportsIoFailuresAndExitFlushFailure) {
     std::filesystem::remove(script);
 }
 
-TEST(CliStdIoDeathTest, ExitsWhenErrorOutputFails) {
-    const auto    script = (kIoTestDirectory / "aria_std_io_error_reporting.aria").string();
+TEST_F(CliStdIoDeathTest, ExitsWhenErrorOutputFails) {
+    const auto    script = io_test_path("ExitsWhenErrorOutputFails.aria");
     std::ofstream source{script};
     source << "1 / 0;";
     source.close();

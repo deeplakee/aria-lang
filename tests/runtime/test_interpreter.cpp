@@ -146,15 +146,15 @@ namespace {
 #endif
     }
 
-    [[noreturn]] void run_cli_script(const String& path) {
+    [[noreturn]] void run_cli(const String& argument) {
 #ifdef SYS_WINDOWS
         // _wspawnv 将参数拼成命令行，脚本路径须保留为一个参数。
-        const auto     quoted_path = std::format(L"\"{}\"", std::filesystem::path{path}.wstring());
-        const wchar_t* args[]      = {L"aria", quoted_path.c_str(), nullptr};
-        const auto     status      = _wspawnv(_P_WAIT, L"" ARIA_TEST_EXECUTABLE, args);
+        const auto     quoted_argument = std::format(L"\"{}\"", std::filesystem::path{argument}.wstring());
+        const wchar_t* args[]          = {L"aria", quoted_argument.c_str(), nullptr};
+        const auto     status          = _wspawnv(_P_WAIT, L"" ARIA_TEST_EXECUTABLE, args);
         std::_Exit(status == -1 ? kIoTestSetupFailure : static_cast<i32>(status));
 #else
-        execl(ARIA_TEST_EXECUTABLE, "aria", path.c_str(), static_cast<const char*>(nullptr));
+        execl(ARIA_TEST_EXECUTABLE, "aria", argument.c_str(), static_cast<const char*>(nullptr));
         std::_Exit(kIoTestSetupFailure);
 #endif
     }
@@ -294,7 +294,7 @@ TEST_F(CliStdIoDeathTest, ReportsIoFailuresAndExitFlushFailure) {
             {
                 redirect_input(input, "wb");
                 redirect_to_broken_pipe(1);
-                run_cli_script(script);
+                run_cli(script);
             },
             testing::ExitedWithCode(1), "script finished");
     std::filesystem::remove(input);
@@ -302,18 +302,27 @@ TEST_F(CliStdIoDeathTest, ReportsIoFailuresAndExitFlushFailure) {
 }
 
 TEST_F(CliStdIoDeathTest, ExitsWhenErrorOutputFails) {
-    const auto    script = io_test_path("ExitsWhenErrorOutputFails.aria");
-    std::ofstream source{script};
-    source << "1 / 0;";
+    const auto    input = io_test_path("ExitsWhenErrorOutputFails.txt");
+    std::ofstream source{input};
+    source << "1 / 0;\nexit\n";
     source.close();
     ASSERT_TRUE(source);
+
+    // 同一输入在 stderr 可用时会打印行内错误并正常退出。
     EXPECT_EXIT(
             {
-                redirect_to_broken_pipe(2);
-                run_cli_script(script);
+                redirect_input(input, "r");
+                run_cli("--repl");
             },
-            testing::ExitedWithCode(1), "");
-    std::filesystem::remove(script);
+            testing::ExitedWithCode(0), "DivisionByZero");
+    EXPECT_EXIT(
+            {
+                redirect_input(input, "r");
+                redirect_to_broken_pipe(2);
+                run_cli("--repl");
+            },
+            testing::ExitedWithCode(1), "^$");
+    std::filesystem::remove(input);
 }
 
 #ifndef SYS_WINDOWS

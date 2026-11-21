@@ -252,7 +252,7 @@ namespace aria {
     }
 
     void OpcodeProfiler::note_callee(Object* callee) {
-        static_assert(std::to_underlying(ObjType::MOVEMENT) < kCallKindSlots, "ObjType outgrew kCallKindSlots");
+        static_assert(std::to_underlying(ObjType::STREAM) < kCallKindSlots, "ObjType outgrew kCallKindSlots");
         if (callee == nullptr) {
             ++call_non_obj_;
             return;

@@ -17,9 +17,9 @@ description: aria 报错文案规范速查：写或改任何面向用户的报�
 
 ## 2. 门禁的真实覆盖面（`tools/check_error_messages.py`）
 
-只查三类：① 所有字面量的非 ASCII 字符；② 报错入口的**每行首个**字面量--不以 `.` 结尾（`!`/`?` 不拦）、首字母小写；③ ASSERT 文案不带 `Class::method:` 这类实体身份前缀。
+只查三类：① 所有字面量的非 ASCII 字符；② 报错入口的字面量--不以 `.` 结尾（`!`/`?` 不拦）、首字母小写；③ ASSERT 文案不带 `Class::method:` 这类实体身份前缀。`io::write_line(stderr, ...)` 按调用检查直接传入的文本，相邻字面量先拼接。其余入口只检查每行首个字面量。
 
-**它查不到**：消息壳是否真的由 X-Macro 派生；`std::format` 中转后再交给 `Error::from_detail` 的文案（入口与字面量不在同一调用链就漏检）；同一行第二个字面量的形状；非 `src/` 的文案（`docs/guide/17-builtin-reference.md` 逐字引用真实消息、语料 `.err` 也是逐字引用，改文案要手工同步）。
+**它查不到**：消息壳是否真的由 X-Macro 派生；`std::format` 中转后再交给 `Error::from_detail` 的文案（入口与字面量不在同一调用链就漏检）；非 `src/` 的文案（`docs/guide/17-builtin-reference.md` 逐字引用真实消息、语料 `.err` 也是逐字引用，改文案要手工同步）。
 
 钩子是**本地配置**：`git config core.hooksPath tools/hooks` 才生效（`tools/hooks/pre-commit`）。没配时只有手跑 `python3 tools/check_error_messages.py` 才能兜住；脚本无参数时缺省扫 `src/`。
 

@@ -6,12 +6,13 @@
 
 只查机器能判的项:
   1. ASCII-only  -- src/ 下所有字符串字面量不得含非 ASCII 字符(禁 CJK 与全角标点)。
-  2. 报错入口格式串 -- 出现在报错入口调用上的首个字面量,不得以句号结尾、不得大写起首。
+  2. 报错入口格式串 -- 首个字面量不得以句号结尾、不得大写起首。
+     io::write_line(stderr, ...) 按调用检查直接传入的文本(含相邻字面量),其余入口按行检查。
   3. ASSERT 文案 -- 不得以「封闭实体身份」前缀起首(宏已打 [file:line] 与 %s() 函数名)。
 
 报错入口(这些调用的字面量是用户可见文案):
     fail( / raise( / error( / fatal_error( / Error::from_detail( / Error::make_message( /
-    io::println(stderr, / io::print(stderr,
+    io::println(stderr, / io::print(stderr, / io::write_line(stderr,
 
 语义判断(句式家族是否用对、措辞是否漂移)脚本判不出,仍靠人读规范。有违规打印
 file:line 与改法并返回 1。
@@ -23,6 +24,7 @@ file:line 与改法并返回 1。
 字符串 R"(...)" 一并支持。
 """
 
+from bisect import bisect_left
 import os
 import re
 import sys
@@ -37,6 +39,8 @@ ENTRY_PATTERNS = (
     "io::println(stderr,",
     "io::print(stderr,",
 )
+
+STDERR_WRITE_LINE = re.compile(r"\bio::write_line\s*\(\s*stderr\s*,")
 
 # 报错入口的「调用名」形态(经所在调用识别,覆盖跨行实参)。
 MESSAGE_CALLEES = ("fail", "raise", "fatal_error", "from_detail", "make_message", "error")
@@ -204,6 +208,26 @@ def check_file(path):
     clean, literals = scan(src)
     assert len(clean) == len(src), "净化文本须与原文等长(偏移才可复用)"
     clean_lines = clean.split("\n")
+    literal_positions = [literal.pos for literal in literals]
+    stderr_messages = {}
+    stderr_continuations = set()
+    for match in STDERR_WRITE_LINE.finditer(clean):
+        text_start = match.end()
+        first = bisect_left(literal_positions, text_start)
+        if first == len(literal_positions) or clean[text_start:literal_positions[first]].strip():
+            continue
+        end = first + 1
+        while end < len(literal_positions) and not clean[literal_positions[end - 1]:literal_positions[end]].strip():
+            end += 1
+        # 末段也已净化为空白；下一个记号须是调用右括号。
+        if not clean[literal_positions[end - 1]:].lstrip().startswith(")"):
+            continue
+        parts = literals[first:end]
+        stderr_messages[literal_positions[first]] = (
+            "".join(part.body for part in parts),
+            "".join(part.raw for part in parts),
+        )
+        stderr_continuations.update(literal_positions[first + 1:end])
     first_on_line = {}
     for literal in literals:
         first_on_line.setdefault(literal.line, literal)
@@ -213,25 +237,31 @@ def check_file(path):
         if bad:
             shown = "".join("U+%04X " % ord(ch) for ch in bad[:6]).strip()
             problems.append((literal.line, "non-ascii", "含非 ASCII 字符(%s): %s" % (shown, "".join(bad[:6]))))
+        if literal.pos in stderr_continuations:
+            continue
         callee = enclosing_callee(clean, literal.pos)
-        if first_on_line.get(literal.line) is not literal:
+        is_stderr_message = literal.pos in stderr_messages
+        if not is_stderr_message and first_on_line.get(literal.line) is not literal:
             continue
         source_line = clean_lines[literal.line - 1] if literal.line - 1 < len(clean_lines) else ""
         # 规则 3:ASSERT 文案不重复宏已打的位置与函数名。
-        is_assert = callee in ASSERT_CALLEES or any(pattern in source_line for pattern in ASSERT_PATTERNS)
+        is_assert = not is_stderr_message and (
+            callee in ASSERT_CALLEES or any(pattern in source_line for pattern in ASSERT_PATTERNS))
         if is_assert:
             if IDENTITY_PREFIX.match(literal.body):
                 problems.append((literal.line, "assert-identity-prefix",
                                  "ASSERT 文案不得重复宏已打的文件/行/函数名: \"%s\"" % literal.raw))
             continue
         # 规则 2:报错入口格式串。
-        is_message_entry = callee in MESSAGE_CALLEES or any(pattern in source_line for pattern in ENTRY_PATTERNS)
+        is_message_entry = is_stderr_message or callee in MESSAGE_CALLEES or any(
+            pattern in source_line for pattern in ENTRY_PATTERNS)
         if not is_message_entry:
             continue
-        if literal.body.endswith("."):
-            problems.append((literal.line, "trailing-period", "文案不得以 '.' 结尾: \"%s\"" % literal.raw))
-        if literal.body and literal.body[0] not in LEAD_OK and literal.body[0].isupper():
-            problems.append((literal.line, "leading-uppercase", "文案首字母须小写: \"%s\"" % literal.raw))
+        body, raw = stderr_messages.get(literal.pos, (literal.body, literal.raw))
+        if body.endswith("."):
+            problems.append((literal.line, "trailing-period", "文案不得以 '.' 结尾: \"%s\"" % raw))
+        if body and body[0] not in LEAD_OK and body[0].isupper():
+            problems.append((literal.line, "leading-uppercase", "文案首字母须小写: \"%s\"" % raw))
     return problems
 
 

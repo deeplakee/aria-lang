@@ -87,12 +87,13 @@ namespace aria {
         // peek、跳转走向在取指点判定(栈形是编译器不变式),出边按实际落点记 -- 落空记 pairs_
         //(可融合面),跳走记 jt_。
         switch (op) {
-            // u8 操作数族(槽位/元数/寄存器格位/range flags)
+            // u8 操作数族(槽位/元数/寄存器格位/range flags/插值段数)
             case OpCode::LOAD_UPVALUE:
             case OpCode::STORE_UPVALUE:
             case OpCode::POP_N:
             case OpCode::LOAD_REG:
             case OpCode::MAKE_RANGE:
+            case OpCode::BUILD_STRING:
                 note_operand(index, frame->ip[0]);
                 break;
             // u16 操作数族(槽位/常量池索引/元素数)

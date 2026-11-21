@@ -1,4 +1,4 @@
-# 标准流经模块表保活，输出方法值保留自己的接收者。
+# 标准流经模块表保活，输入与输出流各有自己的方法和元数约束。
 import "std:io" as io;
 import "std:io" as again;
 
@@ -20,3 +20,19 @@ try { report(BadDisplay()); } catch (error) {
     caught = true;
 }
 assert(caught);
+
+fun expect_error(operation, message) {
+    try { operation(); } catch (error) {
+        assert(error.message() == message);
+        return;
+    }
+    assert(false);
+}
+
+expect_error(fun() { io.stdin.print(); },
+             "Runtime: UndefinedProperty <class InputStream> has no member 'print'");
+expect_error(fun() { io.stdin.println(); },
+             "Runtime: UndefinedProperty <class InputStream> has no member 'println'");
+expect_error(fun() { io.stdin.read_all(1); }, "Runtime: WrongArity function expects no arguments, got 1");
+expect_error(fun() { io.stdout.flush(1); }, "Runtime: WrongArity function expects no arguments, got 1");
+expect_error(fun() { io.stdout.println(1, 2); }, "Runtime: WrongArity function expects 0 or 1 arguments, got 2");

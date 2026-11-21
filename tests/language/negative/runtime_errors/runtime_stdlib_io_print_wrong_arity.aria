@@ -1,2 +1,3 @@
+# 输出流的 print 最多接受一个实参。
 import "std:io" as io;
 io.stdout.print("first", "second");

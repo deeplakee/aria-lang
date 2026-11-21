@@ -218,7 +218,7 @@ TEST(CliDispatch, WritesStandardStreamsInOrder) {
 TEST_F(CliStdIoDeathTest, ReadsStandardInput) {
     const auto    path = io_test_path("ReadsStandardInput.txt");
     std::ofstream input{path, std::ios::binary};
-    input << "  first  \r\r\n\nheader\r\n" << String(9000, 'x') << "\r\nlast";
+    input << "  first  \r\r\n\nheader\r\n" << String(9000, 'x') << "\r\nlast\r";
     input.close();
     ASSERT_TRUE(input);
 
@@ -232,7 +232,7 @@ TEST_F(CliStdIoDeathTest, ReadsStandardInput) {
                     assert(read() == "");
                     assert(read() == "header");
                     assert(read() == "x" * 9000);
-                    assert(read() == "last");
+                    assert(read() == "last\r");
                     assert(read() == nil);
                     assert(io.stdin.read_all() == "");
                 )"},
@@ -245,7 +245,7 @@ TEST_F(CliStdIoDeathTest, ReadsStandardInput) {
                 std::_Exit(run_dispatch({"-e", R"(
                     import "std:io" as io;
                     assert(io.stdin.read_line() == "  first  \r");
-                    assert(io.stdin.read_all() == "\nheader\r\n" + "x" * 9000 + "\r\nlast");
+                    assert(io.stdin.read_all() == "\nheader\r\n" + "x" * 9000 + "\r\nlast\r");
                     assert(io.stdin.read_line() == nil);
                 )"},
                                         eof_reader()));

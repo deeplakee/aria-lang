@@ -179,6 +179,8 @@ namespace aria {
 
     ObjClass* AriaExeContext::class_class() const noexcept { return host_->class_class(); }
 
+    ObjClass* AriaExeContext::stream_class() const noexcept { return host_->stream_class(); }
+
     GC& AriaExeContext::gc() const noexcept { return host_->gc(); }
 
 } // namespace aria

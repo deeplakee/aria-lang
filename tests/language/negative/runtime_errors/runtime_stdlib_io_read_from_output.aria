@@ -1,0 +1,3 @@
+# 输出流的读取方法在调用时因不可读抛出 IoError。
+import "std:io" as io;
+io.stdout.read_line();

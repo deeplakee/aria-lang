@@ -318,6 +318,9 @@ namespace aria {
         ObjClass* class_class() const noexcept;
 
         [[nodiscard]]
+        ObjClass* stream_class() const noexcept;
+
+        [[nodiscard]]
         AriaVM& host() const noexcept {
             return *host_;
         }

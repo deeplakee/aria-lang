@@ -164,8 +164,9 @@ concat_values 可以借用容器缓冲，但渲染中用户代码修改该容器
 加载方法完成加载并入表。原生模块直接压栈，文件模块为入口原型创建调用帧。
 完整链路见 [import 规格](specs/import.md)。
 
-`std:io` 的读取方法共用 stdin 的 stdio 缓冲。Windows 读取重定向输入时临时切换到二进制模式，
-使逐行读取可以识别原始行尾。流输出有实参时经 `Eval::stringify` 渲染后写入相应的 `FILE*`。
+VM 在类寄存器中保活内部 `Stream` 类。`std:io` 只导出标准流实例，方法查询与 `is_a` 均使用这个类。
+原生方法通过访问检查后才渲染输出实参或进行 I/O。读取使用 stdin 的 stdio 缓冲。Windows 读取重定向
+输入时临时切换到二进制模式，使逐行读取可以识别原始行尾。
 空调用 `print()` 直接返回 `nil`，空调用 `println()` 只写换行。stdout 和全局 `println` 共用缓冲。
 流方法和全局 `println` 在操作失败时经 `ctx.fail` 抛出 `IoError`。
 独立解释器的信号和退出刷新策略见 [core.md](core.md#maincpp)。

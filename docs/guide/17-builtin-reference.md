@@ -66,8 +66,13 @@
 用 `import "std:io" as io;` 导入。`io.stdin`、`io.stdout` 和 `io.stderr` 分别对应进程的标准输入、
 标准输出和标准错误。
 
+三个流共享 VM 内部的 `Stream` 类，脚本通过模块成员取得流值。`stdin` 可读，`stdout` 和 `stderr`
+可写。方向不符时，调用方法会抛出 `IoError`。例如 `io.stdout.read_line()` 报
+`Runtime: IoError stream is not readable`。
+
 | 成员 | 行为 |
 | :--- | :--- |
+| `stream.access()` | 返回访问模式字符串。`"read_only"` 表示只读，`"write_only"` 表示只写，`"read_write"` 表示可读写。 |
 | `io.stdin.read_line()` | 读一行并去掉 `LF` 或 `CRLF` 行尾。空行返回 `""`，末尾无换行的一行照常返回。输入耗尽后每次调用都返回 `nil`。 |
 | `io.stdin.read_all()` | 读到 EOF，返回剩余文本并保留读到的换行。输入耗尽时返回 `""`。 |
 | `io.stdout.print([value])` / `io.stderr.print([value])` | 有参数时按 `str(value)` 的规则渲染并输出。成功时返回 `nil`。 |
@@ -79,7 +84,7 @@
 Windows 控制台按当前输出代码页解释写入的文本。
 
 读、写或刷新失败时抛可捕获的 `IoError`，消息包含操作和流名，例如
-`Runtime: IoError cannot flush 'stdout'`。值渲染时抛出的异常按原值传播。
+`Runtime: IoError cannot flush 'stdout'`。输出流通过访问检查后才渲染实参，渲染异常按原值传播。
 缓冲的输出可能到调用 `flush()` 时才报告写入失败。需要在脚本中捕获此类错误时，在
 `try` 中显式调用 `flush()`。独立解释器返回前会检查 stdout 和 stderr 的缓冲输出，
 刷新失败时以退出码 1 退出。

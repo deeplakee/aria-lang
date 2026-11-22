@@ -11,9 +11,8 @@ namespace aria {
 
     // 值寄存器注册表:枚举、名表与偏移常量同源展开,新增寄存器加一行即收口(寄存器只读,写点全在
     // VM bootstrap)。两段子表直展开:单例段 = 字节码可见格(LOAD_REG 操作数域),类段 = bootstrap 类
-    // 格(AriaVM 访问器与 builtins_ 曝光的生成源);合成表只作枚举/名表/格位的派生源,段序即枚举序
-    //(字节码格位 0/1/2 不变)。type 列为格元素类型(宏内统一加 *),两段子表保持展开可见
-    //(AriaVM.hpp/.cpp 经它生成访问器与曝光)。
+    // 格(AriaVM 访问器生成源)。合成表派生枚举/名表/格位,段序即枚举序(字节码格位 0/1/2 不变)。
+    // type 列为格元素类型(宏内统一加 *)。脚本全局名由 bootstrap_registers 显式发布。
 
 #define ARIA_VALUE_REGISTER_SINGLETON_LIST(X)                                                                  \
     X(DefaultMark, default_mark, Object) /* missing-argument stamp (private ObjClass identity token fills      \
@@ -33,7 +32,8 @@ namespace aria {
     X(BoundMethodClass, bound_method_class, ObjClass) /* BoundMethod class (no own members; chain only) */             \
     X(ModuleClass, module_class, ObjClass)            /* Module class (import-loaded modules; super is Object) */      \
     X(CoroutineClass, coroutine_class, ObjClass)      /* Coroutine class (create/resume/yield/status statics) */       \
-    X(ClassClass, class_class, ObjClass)              /* Class metaclass (class values as objects; super is Object) */
+    X(ClassClass, class_class, ObjClass)              /* Class metaclass (class values as objects; super is Object) */ \
+    X(StreamClass, stream_class, ObjClass)            /* Stream class (private; super is Object) */
 
 #define ARIA_VALUE_REGISTER_LIST(X) ARIA_VALUE_REGISTER_SINGLETON_LIST(X) ARIA_VALUE_REGISTER_CLASS_LIST(X)
 

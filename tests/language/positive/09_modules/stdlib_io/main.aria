@@ -1,4 +1,4 @@
-# 标准流经模块表保活，输入与输出流各有自己的方法和元数约束。
+# 标准流共享内建类，脚本通过模块取得流值，调用时检查读写方向。
 import "std:io" as io;
 import "std:io" as again;
 
@@ -10,6 +10,9 @@ assert(type(io.stdout) == "Stream");
 assert(type(io.stderr) == "Stream");
 assert(is_a(io.stdin, Object));
 assert(is_a(io.stdout, Object));
+assert(io.stdin.access() == "read_only");
+assert(io.stdout.access() == "write_only");
+assert(io.stderr.access() == "write_only");
 assert(io.stdout.print() == nil);
 
 var report = io.stderr.println;
@@ -29,10 +32,17 @@ fun expect_error(operation, message) {
     assert(false);
 }
 
-expect_error(fun() { io.stdin.print(); },
-             "Runtime: UndefinedProperty <class InputStream> has no member 'print'");
-expect_error(fun() { io.stdin.println(); },
-             "Runtime: UndefinedProperty <class InputStream> has no member 'println'");
+expect_error(fun() { return Stream; }, "Runtime: UndefinedVariable undefined global 'Stream'");
+expect_error(fun() { return io.Stream; }, "Runtime: UndefinedProperty <module std:io> has no member 'Stream'");
+var print_to_input = io.stdin.print;
+var println_to_input = io.stdin.println;
+expect_error(print_to_input, "Runtime: IoError stream is not writable");
+expect_error(fun() { print_to_input(BadDisplay()); }, "Runtime: IoError stream is not writable");
+expect_error(fun() { println_to_input(BadDisplay()); }, "Runtime: IoError stream is not writable");
+expect_error(io.stdin.flush, "Runtime: IoError stream is not writable");
+expect_error(io.stdout.read_line, "Runtime: IoError stream is not readable");
+expect_error(io.stderr.read_all, "Runtime: IoError stream is not readable");
+expect_error(fun() { io.stdin.access(1); }, "Runtime: WrongArity function expects no arguments, got 1");
 expect_error(fun() { io.stdin.read_all(1); }, "Runtime: WrongArity function expects no arguments, got 1");
 expect_error(fun() { io.stdout.flush(1); }, "Runtime: WrongArity function expects no arguments, got 1");
 expect_error(fun() { io.stdout.println(1, 2); }, "Runtime: WrongArity function expects 0 or 1 arguments, got 2");

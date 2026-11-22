@@ -34,6 +34,7 @@
 #include "runtime/builtins/ModuleClass.hpp"
 #include "runtime/builtins/ObjectClass.hpp"
 #include "runtime/builtins/RangeClass.hpp"
+#include "runtime/builtins/StreamClass.hpp"
 #include "runtime/builtins/StringClass.hpp"
 #include "runtime/opcode_profile.hpp"
 #include "runtime/stdlib/IoModule.hpp"
@@ -128,6 +129,7 @@ namespace aria {
         registers_[kModuleClassOffset]      = ModuleClass::make_class(gc_, object_class());
         registers_[kCoroutineClassOffset]   = CoroutineClass::make_class(gc_, object_class());
         registers_[kClassClassOffset]       = ClassClass::make_class(gc_, object_class());
+        registers_[kStreamClassOffset]      = StreamClass::make_class(gc_, object_class());
         // 缺参印章仅靠私有对象身份判等，用户无法传入。
         registers_[kDefaultMarkOffset] = new_class(gc_, "<default>", nullptr);
         registers_[kMatchNoArmOffset] = new_exception(gc_, Error::from_detail(ErrorCode::MatchNoArm, "no arm matched"));

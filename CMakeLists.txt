@@ -107,6 +107,8 @@ add_library(aria_core STATIC
         src/runtime/builtins/ObjectClass.hpp
         src/runtime/builtins/RangeClass.cpp
         src/runtime/builtins/RangeClass.hpp
+        src/runtime/builtins/StreamClass.cpp
+        src/runtime/builtins/StreamClass.hpp
         src/runtime/builtins/StringClass.cpp
         src/runtime/builtins/StringClass.hpp
         src/runtime/ObjMovement.cpp

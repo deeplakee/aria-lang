@@ -1,3 +1,0 @@
-# 输出流使用自己的类表，查询输入方法时报缺少成员。
-import "std:io" as io;
-io.stdout.read_line();

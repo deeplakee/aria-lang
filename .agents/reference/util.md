@@ -9,11 +9,14 @@ paths:
 
 ## `util/fs.hpp`
 
+- **文件组织**：头文件保留公开类型、声明、接口契约及内联的 `error_reason`；`src/util/fs.cpp` 承载文件系统实现、平台头文件和匿名命名空间中的私有辅助函数。
 - **`aria::stdfs` 别名**：`std::filesystem` 的统一简写，全库仅本头一处定义，消费方直接使用不再重复别名。
 - **路径/读盘原语**：`read_file`/`current_dir`/`program_dir`/`absolute`/`resolve`（`weakly_canonical`；`resolve` 当前仅测试消费，生产路径解析收口在 `AriaVM::resolve_module` 一侧）。
 - **`read_file`**：打开前显式拒绝目录（含指向目录的符号链接），统一返回 `FsErrCode::IsDirectory`；其他打开失败仍按 `errno` 映射。普通文件按探测的长度一次读入；探测长度为 0 的特殊文件（`/proc`、sysfs）静默返回空串而非报错。
+- **标准库宿主操作**：`parse_path` 校验路径并在 Windows 严格按 UTF-8 转换；`read_all` 按二进制读到 EOF，`write_file` 支持截断或追加，均在返回前关闭文件并检查关闭结果。`list_dir` 收集、转换并排序名称；`read_status`、`create_dir`、`create_dir_all`、`remove_file`、`remove_dir` 处理目录与目标类型，调用方无需重复平台补偿。
+- **宿主操作的错误**：统一使用 `FsErrCode`。有成功载荷的操作返回 `Result<T, FsErrCode>`；`write_file` 直接返回错误码，以 `Ok` 表示成功。系统错误仅在实现内使用 `std::error_code`，经私有映射转换；`error_reason` 将错误码转换为稳定的英文原因。这些工具不依赖 VM、GC 或运行期异常对象。
 - **`module_name_and_dir(StringView path) -> Pair<String,String>{name,dir}`**：把文件路径拆为入口模块身份--`name` = basename 去最后一个扩展名（`path::stem()`）、`dir` = `dirname(absolute(path))`（`absolute` 失败退化为原路径）。纯路径工具，不读盘、不校验存在性；`name` 可能为空，调用方据空 `name` 判加载错误。
-- **错误码**：`FsErrCode`；`detail::to_fserr(std::error_code)` 做映射（经 `default_error_condition()`）；`detail::errno_to_fserr(int e)` 与无参重载（读当前线程 errno）；`detail::executable_path()` 四平台分流取当前可执行文件路径（`program_dir` 基础）。
+- **错误码**：空路径、内嵌 NUL、路径编码、名称编码和操作不被允许各有独立的 `FsErrCode`。私有 `to_fserr` 按可移植错误条件映射系统错误，未知错误归为 `IoError`；`executable_path` 四平台分流取当前可执行文件路径（`program_dir` 基础）。
 
 ## `util/utf8.hpp`
 

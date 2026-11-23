@@ -1,26 +1,10 @@
 #ifndef ARIA_FS_HPP
 #define ARIA_FS_HPP
 
-#include <cerrno>
 #include <filesystem>
-#include <fstream>
-#include <system_error>
-#include "common.hpp"
-#include "sys.hpp"
+#include <ios>
 
-#if defined(SYS_WINDOWS)
-    #include <windows.h>
-#elif defined(SYS_LINUX)
-    #include <climits>
-    #include <unistd.h>
-#elif defined(SYS_MACOS)
-    #include <climits>
-    #include <cstdlib>
-    #include <mach-o/dyld.h>
-#elif defined(SYS_FREEBSD)
-    #include <climits>
-    #include <sys/sysctl.h>
-#endif
+#include "type.hpp"
 
 namespace aria {
     // std::filesystem 的统一简写,全库仅此一处定义,消费方勿再各自重复。
@@ -28,17 +12,23 @@ namespace aria {
 } // namespace aria
 
 namespace aria::fs {
-    // 文件系统错误码,按百位分段:0 通用 / 1xx 路径 / 2xx 权限 / 3xx I/O / 4xx 符号链接 / 5xx 操作语义。
+    // 文件系统错误码,按百位分段:0xx 通用 / 1xx 路径 / 2xx 权限 / 3xx I/O / 4xx 符号链接 / 5xx 操作语义。
     enum class FsErrCode : i32 {
-        Unknown = 0,
+        Ok      = 0,
+        Unknown = 1,
 
-        InvalidPath   = 100,
-        PathTooLong   = 101,
-        NotFound      = 102,
-        AlreadyExists = 103,
+        InvalidPath             = 100,
+        PathTooLong             = 101,
+        NotFound                = 102,
+        AlreadyExists           = 103,
+        EmptyPath               = 104,
+        NullByteInPath          = 105,
+        InvalidPathEncoding     = 106,
+        InvalidFileNameEncoding = 107,
 
-        PermissionDenied = 200,
-        ReadOnlyFs       = 201,
+        PermissionDenied      = 200,
+        ReadOnlyFs            = 201,
+        OperationNotPermitted = 202,
 
         IoError          = 300,
         DiskFull         = 301,
@@ -56,189 +46,126 @@ namespace aria::fs {
         InvalidEncoding = 503, // 文件内容不是合法的 UTF-8
     };
 
-    namespace detail {
-        // 将 POSIX errno 映射到对应的 FsErrCode，未识别的归为 I/O 错误
-        [[nodiscard]]
-        inline FsErrCode errno_to_fserr(const int e) noexcept {
-            switch (e) {
-                case ENOENT:
-                    return FsErrCode::NotFound;
-                case EEXIST:
-                    return FsErrCode::AlreadyExists;
-                case EACCES:
-                case EPERM:
-                    return FsErrCode::PermissionDenied;
-                case EROFS:
-                    return FsErrCode::ReadOnlyFs;
-                case ENAMETOOLONG:
-                    return FsErrCode::PathTooLong;
-                case EISDIR:
-                    return FsErrCode::IsDirectory;
-                case ENOTDIR:
-                    return FsErrCode::NotADirectory;
-                case ENOSPC:
-                    return FsErrCode::DiskFull;
-                case EMFILE:
-                case ENFILE:
-                    return FsErrCode::TooManyOpenFiles;
-                case ELOOP:
-                    return FsErrCode::SymlinkLoop;
-                case ENOTEMPTY:
-                    return FsErrCode::NotEmpty;
-                case EXDEV:
-                    return FsErrCode::CrossDeviceLink;
-                case EBUSY:
-                    return FsErrCode::FileInUse;
-                default:
-                    return FsErrCode::IoError;
-            }
-        }
-
-        [[nodiscard]]
-        inline FsErrCode errno_to_fserr() noexcept {
-            return errno_to_fserr(errno);
-        }
-
-        // std::error_code -> FsErrCode:先经 default_error_condition() 把平台错误码归一化为可移植 POSIX 条件值。
-        [[nodiscard]]
-        inline FsErrCode to_fserr(const std::error_code& ec) noexcept {
-            return errno_to_fserr(ec.default_error_condition().value());
-        }
-
-        [[nodiscard]]
-        inline Result<String, FsErrCode> executable_path() {
-#if defined(SYS_WINDOWS)
-            // GetModuleFileNameW 不会告知所需缓冲区大小，需自行轮询扩容
-            auto buf = std::wstring{MAX_PATH, L'\0'};
-            for (;;) {
-                const DWORD len = GetModuleFileNameW(nullptr, buf.data(), static_cast<DWORD>(buf.size()));
-                if (len == 0) {
-                    return std::unexpected(FsErrCode::IoError);
-                }
-                if (len < buf.size()) {
-                    return stdfs::path(buf.data(), buf.data() + len).string();
-                }
-                buf.resize(buf.size() * 2);
-            }
-#elif defined(SYS_LINUX)
-            char          buf[4096];
-            const ssize_t len = ::readlink("/proc/self/exe", buf, sizeof(buf));
-            if (len < 0)
-                return std::unexpected(errno_to_fserr());
-            return String(buf, static_cast<usize>(len));
-#elif defined(SYS_MACOS)
-            char buf[PATH_MAX];
-            u32  len = sizeof(buf);
-            if (_NSGetExecutablePath(buf, &len) != 0)
-                return std::unexpected(FsErrCode::PathTooLong);
-            char real[PATH_MAX];
-            if (!::realpath(buf, real))
-                return std::unexpected(errno_to_fserr());
-            return String{real};
-#elif defined(SYS_FREEBSD)
-            int   mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1};
-            char  buf[PATH_MAX];
-            usize len = sizeof(buf);
-            if (::sysctl(mib, 4, buf, &len, nullptr, 0) < 0)
-                return std::unexpected(errno_to_fserr());
-            return String{buf};
-#else
-            return std::unexpected(FsErrCode::UnsupportedOp);
-#endif
-        }
-    } // namespace detail
-
-
-    // 以 seekg(end)+tellg 探测大小后一次读入：对报告 st_size=0 的特殊文件（/proc、sysfs 等）
-    // 会静默得到空串而非报错，本函数面向常规文件（源码加载）。
+    // 稳定的英文错误原因，不依赖系统消息的语言。
     [[nodiscard]]
-    inline Result<String, FsErrCode> read_file(const StringView path) {
-        const auto file_path = String{path};
-        // 打开目录不一定失败，必须在探测文件大小前拒绝目录；其他错误仍由打开操作报告。
-        if (std::error_code error; stdfs::is_directory(file_path, error)) {
-            return std::unexpected(FsErrCode::IsDirectory);
+    inline StringView error_reason(const FsErrCode error) {
+        switch (error) {
+            case FsErrCode::Ok:
+                return "success";
+            case FsErrCode::InvalidPath:
+                return "invalid argument";
+            case FsErrCode::PathTooLong:
+                return "file name too long";
+            case FsErrCode::NotFound:
+            case FsErrCode::BrokenSymlink:
+                return "no such file or directory";
+            case FsErrCode::AlreadyExists:
+                return "file exists";
+            case FsErrCode::EmptyPath:
+                return "path must not be empty";
+            case FsErrCode::NullByteInPath:
+                return "path must not contain null bytes";
+            case FsErrCode::InvalidPathEncoding:
+                return "invalid utf-8 path";
+            case FsErrCode::InvalidFileNameEncoding:
+                return "invalid unicode file name";
+            case FsErrCode::PermissionDenied:
+                return "permission denied";
+            case FsErrCode::ReadOnlyFs:
+                return "read-only file system";
+            case FsErrCode::OperationNotPermitted:
+                return "operation not permitted";
+            case FsErrCode::DiskFull:
+                return "no space left on device";
+            case FsErrCode::TooManyOpenFiles:
+                return "too many open files";
+            case FsErrCode::IsDirectory:
+                return "is a directory";
+            case FsErrCode::NotADirectory:
+                return "not a directory";
+            case FsErrCode::FileInUse:
+                return "device or resource busy";
+            case FsErrCode::SymlinkLoop:
+                return "too many levels of symbolic links";
+            case FsErrCode::NotEmpty:
+                return "directory not empty";
+            case FsErrCode::CrossDeviceLink:
+                return "cross-device link";
+            case FsErrCode::UnsupportedOp:
+                return "operation not supported";
+            case FsErrCode::InvalidEncoding:
+                return "invalid utf-8 content";
+            default:
+                return "input/output error";
         }
-
-        auto file = std::ifstream{file_path, std::ios::in | std::ios::binary};
-        if (!file) {
-            return std::unexpected(detail::errno_to_fserr());
-        }
-
-        file.seekg(0, std::ios::end);
-        const auto end_pos = file.tellg();
-        if (!file || static_cast<std::streamoff>(end_pos) < 0) {
-            return std::unexpected(FsErrCode::IoError);
-        }
-
-        file.seekg(0, std::ios::beg);
-
-        const auto size   = static_cast<usize>(end_pos);
-        auto       result = String(size, '\0'); // 例外：大括号会触发 initializer_list 窄化
-        if (size > 0) {
-            file.read(result.data(), static_cast<std::streamsize>(size));
-            if (!file) // 实际读入字节数不足或发生 I/O 错误
-            {
-                return std::unexpected(FsErrCode::IoError);
-            }
-        }
-        return result;
     }
 
+    // 路径转换
+
+    // 不规范化路径；Windows 严格按 UTF-8 转换，Unix 保留原始字节。
+    [[nodiscard]]
+    Result<stdfs::path, FsErrCode> parse_path(StringView text);
 
     [[nodiscard]]
-    inline Result<String, FsErrCode> current_dir() {
-        std::error_code ec;
-        const auto      p = stdfs::current_path(ec);
-        if (ec) {
-            return std::unexpected(detail::to_fserr(ec));
-        }
-        return p.string();
-    }
+    Result<String, FsErrCode> current_dir();
 
     [[nodiscard]]
-    inline Result<String, FsErrCode> program_dir() {
-        auto exe = detail::executable_path();
-        if (!exe) {
-            return std::unexpected(exe.error());
-        }
-        return stdfs::path{*exe}.parent_path().string();
-    }
+    Result<String, FsErrCode> program_dir();
 
     // 返回绝对路径（仅按当前工作目录补全，不解析符号链接与 "."/".."）
     [[nodiscard]]
-    inline Result<String, FsErrCode> absolute(const StringView path) {
-        std::error_code ec;
-        const auto      p = stdfs::absolute(stdfs::path{String{path}}, ec);
-        if (ec) {
-            return std::unexpected(detail::to_fserr(ec));
-        }
-        return p.string();
-    }
+    Result<String, FsErrCode> absolute(StringView path);
 
     // B 是相对 A 的相对路径，返回 B 的绝对路径：拼接后经 weakly_canonical 规范化（解析已存在部分
     // 的符号链接、消除 "."/".."）；尚不存在的尾部仅做词法规范化，目标不存在也成功返回。
     [[nodiscard]]
-    inline Result<String, FsErrCode> resolve(const StringView base, const StringView rel) {
-        std::error_code ec;
-        const auto      p = stdfs::weakly_canonical(stdfs::path{String{base}} / String{rel}, ec);
-        if (ec) {
-            return std::unexpected(detail::to_fserr(ec));
-        }
-        return p.string();
-    }
+    Result<String, FsErrCode> resolve(StringView base, StringView rel);
 
     // 拆文件路径为入口模块身份 {name, dir}:name = stem(剥最后扩展名),dir = dirname(absolute(path));
     // absolute 失败退化为原路径(best effort),name 可能为空(目录/空/无文件名),据此判定加载错误;不读盘不校验存在性。
     [[nodiscard]]
-    inline Pair<String, String> module_name_and_dir(const StringView path) {
-        stdfs::path abs_p{String{path}};
-        if (const auto abs = absolute(path)) {
-            abs_p = stdfs::path{*abs};
-        }
-        String name = abs_p.filename().stem().string();
-        String dir  = abs_p.parent_path().string();
-        return {std::move(name), std::move(dir)};
-    }
+    Pair<String, String> module_name_and_dir(StringView path);
+
+    // 文件读写
+
+    // 以 seekg(end)+tellg 探测大小后一次读入：对报告 st_size=0 的特殊文件（/proc、sysfs 等）
+    // 会静默得到空串而非报错，本函数面向常规文件（源码加载）。
+    [[nodiscard]]
+    Result<String, FsErrCode> read_file(StringView path);
+
+    // 二进制读取到 EOF，返回前关闭文件并检查关闭结果。
+    [[nodiscard]]
+    Result<String, FsErrCode> read_all(const stdfs::path& path);
+
+    // 以指定模式写入全部字节；成功返回 Ok，刷新与关闭失败均返回错误码。
+    [[nodiscard]]
+    FsErrCode write_file(const stdfs::path& path, StringView content, std::ios::openmode mode);
+
+    // 路径查询与目录操作
+
+    // 跟随链接；仅目标不存在返回 not_found，中间组件不是目录仍报错。
+    [[nodiscard]]
+    Result<stdfs::file_status, FsErrCode> read_status(const stdfs::path& path);
+
+    // 返回按无符号字节序排序的直接子项名称。
+    [[nodiscard]]
+    Result<List<String>, FsErrCode> list_dir(const stdfs::path& path);
+
+    // 新建目录返回 true，已是目录返回 false；父目录必须存在。
+    [[nodiscard]]
+    Result<bool, FsErrCode> create_dir(const stdfs::path& path);
+
+    // 创建缺失的目录层级；全部已存在返回 false。
+    [[nodiscard]]
+    Result<bool, FsErrCode> create_dir_all(const stdfs::path& path);
+
+    // 删除文件或链接，拒绝真实目录；不存在返回 false。
+    [[nodiscard]]
+    Result<bool, FsErrCode> remove_file(const stdfs::path& path);
+
+    // 只删除真实空目录，拒绝链接；不存在返回 false。
+    [[nodiscard]]
+    Result<bool, FsErrCode> remove_dir(const stdfs::path& path);
 } // namespace aria::fs
 
 #endif // ARIA_FS_HPP

@@ -34,6 +34,7 @@ add_library(aria_core STATIC
         src/util/util.hpp
         src/util/io.cpp
         src/util/io.hpp
+        src/util/fs.cpp
         src/util/fs.hpp
         src/util/utf8.hpp
         src/util/source_file.hpp

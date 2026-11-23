@@ -2,6 +2,7 @@
 
 #include <fstream>
 
+#include "sys.hpp"
 #include "util/fs.hpp"
 
 using namespace aria;
@@ -15,6 +16,29 @@ namespace {
         return path;
     }
 } // namespace
+
+TEST(FsParsePath, DistinguishesEmptyAndNullPaths) {
+    const auto empty = fs::parse_path("");
+    ASSERT_FALSE(empty.has_value());
+    EXPECT_EQ(empty.error(), fs::FsErrCode::EmptyPath);
+
+    const auto contains_null = fs::parse_path(String{"bad\0path", 8});
+    ASSERT_FALSE(contains_null.has_value());
+    EXPECT_EQ(contains_null.error(), fs::FsErrCode::NullByteInPath);
+}
+
+TEST(FsParsePath, HandlesPlatformPathEncoding) {
+    const auto text = String{"invalid-\xFF"};
+    const auto path = fs::parse_path(text);
+#ifdef SYS_WINDOWS
+    ASSERT_FALSE(path.has_value());
+    EXPECT_EQ(path.error(), fs::FsErrCode::InvalidPathEncoding);
+#else
+    // 校验只保留字节，不依赖本机文件系统是否允许创建此名称。
+    ASSERT_TRUE(path.has_value());
+    EXPECT_EQ(path->native(), text);
+#endif
+}
 
 // read_file
 

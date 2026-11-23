@@ -171,6 +171,15 @@ VM 在类寄存器中保活内部 `Stream` 类。`std:io` 只导出标准流实�
 流方法和全局 `println` 在操作失败时经 `ctx.fail` 抛出 `IoError`。
 独立解释器的信号和退出刷新策略见 [core.md](core.md#maincpp)。
 
+`FsModule.cpp` 注册 `std:fs`，负责参数检查、错误装箱和语言值构造；宿主错误统一为 `FsErrCode`。
+路径编码、文件读写、目录枚举与删除语义在 [util 文件系统工具](util.md#utilfshpp) 中实现。
+原生调用区保活参数；文件内容先读到宿主 String，目录名先收集排序为宿主列表，再构造语言值。
+构造目录列表期间以临时根保活 ObjList。
+文件与目录句柄仅在调用期间存在，失败经 `ctx.fail` 抛出 `IoError`。模块不持久保存原生资源，
+也不使用 ObjStream；源码加载仍经 `fs::read_file`。
+公开接口及路径、内容、链接语义见[文件系统参考](../../docs/guide/17-builtin-reference.md#stdfs-文件系统模块)，
+删除目录链接的末尾斜杠陷阱见[文件系统笔记](../notes/runtime/filesystem.md)。
+
 ### 协程
 
 CoroutineClass 提供 create/resume/yield/status 静态原语，不绑定接收者；句柄为 ObjMovement。

@@ -1,0 +1,1 @@
+Runtime: IoError cannot read file 'bad\x{00}path': path must not contain null bytes

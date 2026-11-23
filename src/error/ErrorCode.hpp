@@ -87,7 +87,7 @@ namespace aria {
     X(StackOverflow, Runtime)               /* recursion too deep */                                                \
     X(CircularImport, Runtime)              /* import cycle */                                                      \
     X(IntegerOverflow, Runtime)             /* integer result beyond i48 */                                         \
-    X(IoError, Runtime)                     /* standard stream read, write or flush failed */                       \
+    X(IoError, Runtime)                     /* standard stream or filesystem operation failed */                    \
     /* ========== INTERNAL ERROR (interpreter invariants) ========== */                                             \
     X(Unreachable, Internal)     /* code that should be unreachable ran */                                          \
     X(AssertionFailed, Internal) /* language assert() builtin failed (sole producer) */                             \

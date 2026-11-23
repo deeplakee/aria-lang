@@ -1,0 +1,3 @@
+// 路径内嵌 NUL 不得截断为另一个文件名。
+import "std:fs" as fs;
+fs.read_file("bad\0path");

@@ -93,6 +93,46 @@ Windows 控制台按当前输出代码页解释写入的文本。
 信号策略由宿主指定。Unix 宿主可以忽略 `SIGPIPE`，macOS 宿主也可以为自己管理的输出描述符
 启用 `F_SETNOSIGPIPE`，使写入断开的管道时能把错误交给脚本处理。
 
+## std:fs 文件系统模块
+
+用 `import "std:fs" as fs;` 导入。全部参数严格要求 `String`，不自动调用 `str()`。
+先检查元数，再检查全部参数的类型，最后检查路径和执行操作。
+
+| 函数 | 返回值 | 行为 |
+| :--- | :--- | :--- |
+| `read_file(path)` | String | 读到 EOF 并返回全部原始字节；空文件返回 `""`，目录报错。 |
+| `write_file(path, data)` | nil | 文件不存在则创建，存在则截断，再写入全部 data。 |
+| `append_file(path, data)` | nil | 文件不存在则创建，存在则追加全部 data；不自动添加换行。 |
+| `exists(path)` | Bool | 目标存在返回 true，不存在返回 false。 |
+| `is_file(path)` | Bool | 目标为普通文件返回 true；其他类型或不存在返回 false。 |
+| `is_dir(path)` | Bool | 目标为目录返回 true；其他类型或不存在返回 false。 |
+| `list_dir(path)` | List | 返回直接子项的名称字符串，按无符号字节序排序。 |
+| `create_dir(path)` | Bool | 新建一层目录返回 true，已经是目录返回 false；父目录必须存在。 |
+| `create_dir_all(path)` | Bool | 创建缺失的目录及父目录，发生创建返回 true，全部已经存在返回 false。 |
+| `remove_file(path)` | Bool | 删除文件或链接返回 true，不存在返回 false；真实目录报错。 |
+| `remove_dir(path)` | Bool | 删除真实空目录返回 true，不存在返回 false；文件、目录链接、非空目录报错。 |
+
+读写保留 NUL、无效 UTF-8、BOM 以及 CRLF/LF，不进行内容解码或换行转换。空 data 仍会打开并
+关闭文件，因此 `write_file(path, "")` 可以创建或清空文件。写入不自动创建父目录。
+
+路径禁止空串和内嵌 NUL；相对路径以**进程当前工作目录**为基准，与相对模块导入的基目录不同。
+不展开 `~`、环境变量或通配符，也不预先规范化路径。Windows 路径按 UTF-8 严格转换为宽字符，
+目录项名称转换回 UTF-8，转换失败报错；Unix 路径与名称保留原始字节。
+
+查询和读写跟随符号链接；悬空链接的三个查询结果为 false。路径中间组件不是目录、权限不足等
+错误会抛异常，不会折为 false。`remove_file` 删除链接本身，包含指向目录的链接和 Windows
+junction；`remove_dir` 只接受真实空目录。目录链接后的末尾分隔符不改变这一限制。
+
+`list_dir` 包含隐藏项和链接，不含 `.`、`..`，不带传入目录前缀，不递归。枚举或名称转换失败
+时抛异常，不返回部分列表。返回列表不持有打开的目录句柄。
+
+文件系统操作同步执行，调用返回前完成关闭。操作失败抛可捕获的 `IoError`，消息包含操作、路径
+和稳定的英文原因，例如 `Runtime: IoError cannot read file 'input.dat': permission denied`。
+类型与元数错误分别使用 `TypeMismatch` 和 `WrongArity`；缓冲写入的刷新或关闭失败同样报告。
+
+普通写入不保证原子替换或断电持久性，失败时文件可能已经改变。递归创建失败不回滚已创建的目录。
+涉及多个系统调用的操作不提供并发事务保证。
+
 ## Coroutine 类方法（4 个）
 
 内建类 `Coroutine`（经内建表解析，见第 16 章）。类方法对协程按名取用，`co` 一律指

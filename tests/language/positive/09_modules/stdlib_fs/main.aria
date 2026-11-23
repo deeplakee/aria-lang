@@ -1,0 +1,25 @@
+// 文件系统模块的身份、导出、一等函数及可捕获错误。
+import "std:fs" as fs;
+import "std:fs" as again;
+assert(fs === again);
+assert(is_a(fs, Module));
+assert(str(fs) == "<module std:fs>");
+var functions = [fs.read_file, fs.write_file, fs.append_file, fs.exists,
+                 fs.is_file, fs.is_dir, fs.list_dir, fs.create_dir,
+                 fs.create_dir_all, fs.remove_file, fs.remove_dir];
+for (function in functions) { assert(type(function) == "Function"); }
+var is_directory = fs.is_dir;
+assert(is_directory("."));
+assert(!fs.is_file("."));
+fun recover() {
+    var local = 41;
+    var caught = false;
+    try { fs.read_file(""); } catch (error) {
+        assert(error.message().contains("IoError cannot read file '': path must not be empty"));
+        caught = true;
+    }
+    assert(caught);
+    assert(is_directory("."));
+    return local + 1;
+}
+assert(recover() == 42);

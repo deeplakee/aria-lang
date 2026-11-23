@@ -116,6 +116,8 @@ add_library(aria_core STATIC
         src/runtime/ObjMovement.hpp
         src/runtime/opcode_profile.cpp
         src/runtime/opcode_profile.hpp
+        src/runtime/stdlib/FsModule.cpp
+        src/runtime/stdlib/FsModule.hpp
         src/runtime/stdlib/IoModule.cpp
         src/runtime/stdlib/IoModule.hpp
         src/runtime/stdlib/MathModule.cpp

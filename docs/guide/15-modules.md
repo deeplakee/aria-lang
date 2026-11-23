@@ -59,6 +59,26 @@ io.stderr.println("${matches} matches");
 
 [标准流接口参考](17-builtin-reference.md#stdio-标准流模块)列出了读取、输出和刷新的方法。
 
+`std:fs` 按路径操作文件和目录。在空目录运行下面的脚本，它写入、追加、读取并删除一个文件：
+
+<!-- run: main.aria -->
+```aria
+import "std:fs" as fs;
+
+fs.write_file("report.txt", "first\n");
+fs.append_file("report.txt", "second\n");
+assert(fs.read_file("report.txt") == "first\nsecond\n");
+println(fs.is_file("report.txt"));
+assert(fs.remove_file("report.txt"));
+```
+
+```text
+true
+```
+
+文件内容按原始字节读写；相对路径以进程当前工作目录为基准。
+[文件系统接口参考](17-builtin-reference.md#stdfs-文件系统模块)列出了全部操作及失败规则。
+
 ## 双文件起步
 
 目录布局（本章所有例子都在同一目录下跑 `build/aria main.aria`）：

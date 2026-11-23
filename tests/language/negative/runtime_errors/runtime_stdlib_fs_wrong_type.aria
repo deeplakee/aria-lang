@@ -1,0 +1,3 @@
+// 写入内容的类型检查早于路径检查。
+import "std:fs" as fs;
+fs.write_file("", 1);

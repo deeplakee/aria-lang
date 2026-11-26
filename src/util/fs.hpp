@@ -147,7 +147,7 @@ namespace aria::fs {
     [[nodiscard]]
     Result<stdfs::file_status, FsErrCode> read_status(const stdfs::path& path);
 
-    // 返回按无符号字节序排序的直接子项名称。
+    // 返回按无符号字节序排序的直接子项名称；路径不存在或不是目录时报错。
     [[nodiscard]]
     Result<List<String>, FsErrCode> list_dir(const stdfs::path& path);
 

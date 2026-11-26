@@ -348,11 +348,23 @@ namespace aria::fs {
     }
 
     Result<List<String>, FsErrCode> list_dir(const stdfs::path& path) {
-        auto            names = List<String>{};
+        // directory_iterator 对非目录的报错码跨平台不一致（MSVC 报 invalid argument），先按路径状态分类。
+        const auto status = read_status(path);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+        if (status->type() == stdfs::file_type::not_found) {
+            return std::unexpected(FsErrCode::NotFound);
+        }
+        if (!stdfs::is_directory(*status)) {
+            return std::unexpected(FsErrCode::NotADirectory);
+        }
+        auto names = List<String>{};
+        // 构造与 increment 失败时标准保证迭代器变为 end，循环以 end 终止，错误统一在循环后判定。
         std::error_code error;
         auto            iterator = stdfs::directory_iterator{path, error};
         const auto      end      = stdfs::directory_iterator{};
-        while (!error && iterator != end) {
+        while (iterator != end) {
             auto name = entry_name(iterator->path().filename());
             if (!name) {
                 return std::unexpected(name.error());

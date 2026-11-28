@@ -151,6 +151,10 @@ println(total);
 
 每个可遍历类型都有 `iter()` 方法，返回显式迭代器，其上只有 `has_next()` 与 `next()`：
 
+Map 迭代器不检测源 Map 的修改；遍历中增删键或清空后不保证正常遍历，具体边界见
+[映射章](07-maps.md#遍历与计数惯用法)。List 按当前长度与下标动态遍历，插入或删除可能
+重复或跳过元素，追加可能延长遍历；String 和 Range 的内容不可变。
+
 ```aria
 var it = [10, 20, 30].iter();
 println(it.has_next());

@@ -1,0 +1,59 @@
+// 修改 Map 后不要求完整遍历，但继续读取时只能返回当前有效条目。
+fun consume(iterator, map) {
+    while (iterator.has_next()) {
+        var [key, value] = iterator.next();
+        assert(map.has(key));
+        assert(value == map[key]);
+    }
+}
+
+var map = {};
+for (var index = 0; index < 32; ++index) {
+    map[index] = index;
+}
+var iterator = map.iter();
+iterator.next();
+// 扩容和删除之间不推进迭代器，恢复大小后仍须读取当前存储。
+for (var index = 32; index < 2048; ++index) {
+    map[index] = index;
+}
+for (var index = 32; index < 2048; ++index) {
+    map.remove(index);
+}
+assert(map.size() == 32);
+consume(iterator, map);
+
+iterator = map.iter();
+iterator.next();
+map.clear();
+for (var index = 0; index < 32; ++index) {
+    map["key ${index}"] = [index];
+}
+consume(iterator, map);
+
+iterator = map.iter();
+for (var index = 0; index < 32; ++index) {
+    map.remove("key ${index}");
+    map["replacement ${index}"] = [index, index];
+}
+assert(map.size() == 32);
+consume(iterator, map);
+
+map = {};
+iterator = map.iter();
+map["temporary"] = [1];
+map.remove("temporary");
+assert(!iterator.has_next());
+
+map = {"a": 1, "b": 2};
+iterator = map.iter();
+map["c"] = 3;
+consume(iterator, map);
+
+iterator = map.iter();
+map.remove("a");
+consume(iterator, map);
+
+iterator = map.iter();
+map.clear();
+assert(!iterator.has_next());

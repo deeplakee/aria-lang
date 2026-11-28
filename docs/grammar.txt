@@ -247,6 +247,10 @@ comment        -> "//" [^\n]* | "#" [^\n]*
 # list->元素、map->[key,value] 元组、string->字符、range->整数。目标 pattern 绑 next() 的值：
 # identifier 直接绑、listPattern 按位置解构（[k,v] 绑 next()[0]/[1]，复用下标语义）；
 # "_" 占位忽略。enumerate 等内建函数留待以后。
+# 内建 map 迭代器不检测源 map 的修改；增删键或清空后不保证遍历完整、去重、产出数量
+# 或正常完成，但读取仍须安全。覆写已有值允许继续遍历，后续读取看到新值。
+# has_next() 查询当前表是否还有条目；next() 无条目时报 IterationExhausted。
+# list 按当前长度和下标动态遍历，结构变化不报迭代失效错误。
 #
 # match：多分支按值匹配（if-else 链的语法糖，当前不支持解构模式）。从上到下取第一
 # 个匹配分支执行/取值。matchPattern：expression（运行时求值后与 subject 比较相等，

@@ -436,6 +436,66 @@ TEST(ObjMapIterator, NextPastEndFailsFast) {
     EXPECT_FALSE(iter->has_next());
 }
 
+TEST(ObjMapIterator, ClearExhaustsIterator) {
+    AriaVM vm;
+    auto&  gc = vm.gc();
+    gc.set_stress(true);
+    auto guard = gc.make_guard();
+    auto map   = make_map(gc, guard);
+    {
+        auto       payload_guard = gc.make_guard();
+        const auto key           = make_string(gc, payload_guard, "key rooted only through the map");
+        const auto value         = make_string(gc, payload_guard, "value rooted only through the map");
+        map->table().set(Value::from_obj(key), Value::from_obj(value));
+    }
+    auto iterator = make_map_iterator(gc, guard, map);
+    map->table().clear();
+
+    EXPECT_FALSE(iterator->has_next());
+    EXPECT_FALSE(vm.current_context()->has_error());
+    EXPECT_FALSE(iterator->next(*vm.current_context()).has_value());
+    const auto [next_code, next_message] = take_pending_error(vm);
+    EXPECT_EQ(next_code, ErrorCode::IterationExhausted);
+    EXPECT_EQ(next_message, "Runtime: IterationExhausted iterator exhausted");
+    EXPECT_FALSE(iterator->has_next());
+    EXPECT_FALSE(vm.current_context()->has_error());
+}
+
+TEST(ObjMapIterator, SameSizeRefillReadsLiveEntriesAfterCollection) {
+    AriaVM vm;
+    auto&  gc = vm.gc();
+    gc.set_stress(true);
+    auto guard = gc.make_guard();
+    auto map   = make_map(gc, guard);
+    {
+        auto       payload_guard = gc.make_guard();
+        const auto key           = make_string(gc, payload_guard, "old key rooted only through the map");
+        const auto value         = make_string(gc, payload_guard, "old value rooted only through the map");
+        map->table().set(Value::from_obj(key), Value::from_obj(value));
+    }
+    auto iterator = make_map_iterator(gc, guard, map);
+    map->table().clear();
+    // 旧槽位内容尚在，但其对象已经可以回收；大小恢复不能使旧值复活。
+    gc.collect();
+    {
+        auto       payload_guard = gc.make_guard();
+        const auto key           = make_string(gc, payload_guard, "replacement key rooted only through the map");
+        const auto value         = make_string(gc, payload_guard, "replacement value rooted only through the map");
+        map->table().set(Value::from_obj(key), Value::from_obj(value));
+    }
+    gc.collect();
+
+    ASSERT_TRUE(iterator->has_next());
+    const auto [key, value] = take_pair(vm, guard, iterator);
+    const auto key_string   = try_as_obj<ObjString>(key);
+    const auto value_string = try_as_obj<ObjString>(value);
+    ASSERT_NE(key_string, nullptr);
+    ASSERT_NE(value_string, nullptr);
+    EXPECT_EQ(key_string->view(), "replacement key rooted only through the map");
+    EXPECT_EQ(value_string->view(), "replacement value rooted only through the map");
+    EXPECT_FALSE(iterator->has_next());
+}
+
 // 删除键后扫描:erase 的槽被游标跳过,余键仍被产出。
 TEST(ObjMapIterator, SkipsErasedSlots) {
     AriaVM vm;

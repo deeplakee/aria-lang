@@ -116,6 +116,8 @@ ctest 条目（相对路径 `/` 换 `_`，`ctest -N` 可读）。每个 VM 实�
   `keys()`/`values()`/`pairs()` 各铸新 list 快照（与源 map 解耦，序 unspecified、与 for-in 同，
   用例不得依赖具体序；三者同槽位序，故同一次快照内 `keys()[i]`、`values()[i]` 与 `pairs()[i]`
   三元对齐）；`pairs()` 每元素是 `[k, v]` 二元 list（与 for-in 每轮产出、`iter().next()` 同一形状）。
+  Map 迭代器不检测源 Map 的修改，修改后不保证正常遍历，但继续读取时只返回当前有效条目，
+  见 12_collections/map_iterator_mutation；覆写已有值后读取最新值。
 - **内建类工厂构造**（12_collections/builtin_class_constructors、13_strings/string_constructor）：
   类调用即构造（init 为原生工厂，覆盖 call_class 预置的临时 instance 产出真值）--
   `List(...)` 实参即元素（0+ 元）、`Map()` 只收 0 元、`String(v)` 与 `str()` 同域、

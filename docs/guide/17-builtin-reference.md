@@ -215,7 +215,7 @@ junction；`remove_dir` 只接受真实空目录。目录链接后的末尾分�
 | `keys()` / `values()` / `pairs()` | 各铸新列表快照；`pairs()` 元素是 `[k, v]`；**顺序未规定** |
 | `remove(key)` | 移除命中键，返是否命中（Bool） |
 | `clear()` | 原地清空，返 nil |
-| `iter()` | 迭代器，每步产出 `[k, v]` |
+| `iter()` | 迭代器，每步产出 `[k, v]`；不检测源 Map 的修改，增删键或清空后不保证正常遍历；覆写已有值允许继续遍历 |
 
 ## range 与 iterator
 

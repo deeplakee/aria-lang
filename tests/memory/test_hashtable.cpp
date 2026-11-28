@@ -57,6 +57,70 @@ TEST(HashTable, SetExistingOverwrites) {
     EXPECT_EQ(ht.size(), 1u); // 未新增
 }
 
+TEST(HashTable, ScanFromSkipsDeletedSlotsAndChecksBounds) {
+    GC   gc;
+    auto table = IntTable{&gc};
+    EXPECT_FALSE(table.scan_from(0).has_value());
+
+    for (aria::i32 key = 0; key < 32; ++key) {
+        table.set(key, key * 10);
+    }
+    for (aria::i32 key = 0; key < 32; key += 2) {
+        EXPECT_TRUE(table.erase(key));
+    }
+
+    usize position = 0;
+    usize visited  = 0;
+    u32   seen     = 0;
+    while (const auto result = table.scan_from(position)) {
+        EXPECT_EQ(result->entry.key % 2, 1);
+        EXPECT_EQ(result->entry.value, result->entry.key * 10);
+        const auto bit = u32{1} << result->entry.key;
+        EXPECT_EQ(seen & bit, 0u);
+        seen |= bit;
+        EXPECT_GT(result->next_position, position);
+        position = result->next_position;
+        ++visited;
+    }
+    EXPECT_EQ(visited, 16u);
+    EXPECT_FALSE(table.scan_from(table.capacity()).has_value());
+    EXPECT_FALSE(table.scan_from(static_cast<usize>(-1)).has_value());
+    table.clear();
+    EXPECT_FALSE(table.scan_from(0).has_value());
+}
+
+TEST(HashTable, ScanFromUsesCurrentStorageAfterRehash) {
+    GC   gc;
+    auto table = IntTable{&gc};
+    for (aria::i32 key = 0; key < 32; ++key) {
+        table.set(key, key * 10);
+    }
+    const auto first = table.scan_from(0);
+    ASSERT_TRUE(first.has_value());
+    const auto initial_capacity = table.capacity();
+    for (aria::i32 key = 32; key < 2048; ++key) {
+        table.set(key, key * 10);
+    }
+    EXPECT_GT(table.capacity(), initial_capacity);
+    for (aria::i32 key = 32; key < 2048; ++key) {
+        EXPECT_TRUE(table.erase(key));
+    }
+    ASSERT_EQ(table.size(), 32u);
+
+    usize position = first->next_position;
+    usize visited  = 0;
+    while (const auto result = table.scan_from(position)) {
+        const auto current = table.find(result->entry.key);
+        ASSERT_NE(current, nullptr);
+        EXPECT_EQ(result->entry.value, current->value);
+        position = result->next_position;
+        ASSERT_LE(++visited, 32u);
+    }
+    table.clear();
+    EXPECT_FALSE(table.scan_from(first->next_position).has_value());
+    EXPECT_EQ(first->entry.value, first->entry.key * 10);
+}
+
 TEST(HashTable, EraseMakesNotFound) {
     GC       gc;
     IntTable ht{&gc};

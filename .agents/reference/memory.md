@@ -29,7 +29,8 @@ paths:
 通用 Swiss Table 模板 `HashTable<K,V,Hash,Eq,Alloc = GC>`（值无关，不依赖 Value）；`HashFunctor`/`EqFunctor` 要求 `is_class_v`（拒函数指针）、可默认构造的 noexcept 函数对象，且 `operator()` 返回型严格为 `u32`/`bool`）。
 
 - ctrl 字节编码（0xFF 空 / 0xFE 墓碑 / 0x00..0x7F 占用+h2）+ h1/h2 拆分 + 2 的幂 cap（`kInitialCap = 8`）+ 三角探测 + 7/8 负载因子。
-- `set`（命中覆写/未命中插入）/`find`（返 `Entry*`）/`erase`/`clear` + 只读 `const_iterator`（跳空槽/墓碑，AriaHashTable trace 与 ObjMap 迭代走此通道）。
+- `set`（命中覆写/未命中插入）/`find`（返 `Entry*`）/`erase`/`clear` + 只读 `const_iterator`（跳空槽/墓碑，供 AriaHashTable trace 等不跨修改的遍历使用；erase 使被删槽失效，rehash/compact 使全部游标失效）。
+- `scan_from(position)` 供语言 Map 迭代器使用：按当前容量检查边界、跳过空槽与墓碑，返回 `ScanResult`（条目副本与下一扫描位置），无条目返回 nullopt；位置越过当前容量也安全返回 nullopt。重排后继续扫描不保证完整或去重，不保留槽位指针或引用。
 - 两块独立分配（`ctrl_` + `entries_`），rehash 一起重分配。插入前看两个阈值：`count + tombstones` 过 7/8 扩容 ×2；墓碑过 1/8 触发**同容量 compact**（原容重 hash、墓碑丢弃）。不可拷贝/不可移动，持 `Alloc*`。
 
 ## `memory/InternPool.hpp`

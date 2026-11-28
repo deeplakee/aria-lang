@@ -3,16 +3,15 @@
 
 #include "common.hpp"
 #include "object/iterator/ObjIterator.hpp"
-#include "value/AriaHashTable.hpp"
 
 namespace aria {
 
     class ObjMap;
 
-    // map 迭代器:持被遍历 map 与其哈希表的只读迭代器;next 每步产出一个 [k, v] 二元 list。
+    // map 迭代器:每次从当前表扫描占用槽；next 每步产出一个 [k, v] 二元 list。
     class ObjMapIterator final : public ObjIterator {
     public:
-        // map 恒非空(ctor ASSERT);游标出厂在 begin()。
+        // map 恒非空(ctor ASSERT)。
         explicit ObjMapIterator(ObjMap* map);
 
         ~ObjMapIterator() override = default;
@@ -29,8 +28,8 @@ namespace aria {
         Opt<Value> next(AriaExeContext& ctx) override;
 
     private:
-        ObjMap*                       map_;    // 被遍历者(恒非空)
-        AriaHashTable::const_iterator cursor_; // 槽位扫描游标(占用槽序推进)
+        ObjMap* map_;
+        usize   position_;
     };
 
     // 工厂:分配 ObjMapIterator(单次分配);调用方须已根化 map,建成即写回槽发布。

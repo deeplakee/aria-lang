@@ -34,6 +34,11 @@ namespace aria {
             V value;
         };
 
+        struct ScanResult {
+            Entry entry;
+            usize next_position;
+        };
+
     private:
         // ctrl 字节:0xFF = 空槽(探针终止),0xFE = 墓碑(已删除),0x00..0x7F = 占用、低 7 位 = h2。target =
         // ctrl_from_hash(hash)(高位 0),故 byte == target 只命中占用槽,不误中高位 1 的空/墓碑字节。
@@ -197,9 +202,20 @@ namespace aria {
             return count_ == 0;
         }
 
+        // 按当前容量和占用状态扫描，返回副本，不借出可跨修改保留的槽位引用。
+        // position 可越过当前容量；重排后的遍历结果不保证完整或去重。
+        [[nodiscard]]
+        Opt<ScanResult> scan_from(const usize position) const noexcept {
+            const auto index = next_occupied_from_(position);
+            if (index == cap_) {
+                return std::nullopt;
+            }
+            return ScanResult{entries_[index], index + 1};
+        }
+
         // 只读槽位迭代器(begin/end 语义,仅 const 版):跳过空槽与墓碑,迭代序 = 槽位序(map
-        // 语言面迭代序 unspecified)。失效同 std::unordered_map 惯例:erase 使被删元素失效,rehash/
-        // compact 使全部失效,迭代中变更容器不设防。
+        // 语言面迭代序 unspecified)。erase 使被删元素失效,rehash/compact 使全部失效；
+        // 底层游标不检查失效，调用方须保证遍历期间不发生上述修改。
         class const_iterator {
         public:
             const Entry& operator*() const {

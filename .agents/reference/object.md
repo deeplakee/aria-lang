@@ -116,7 +116,9 @@ paths:
 - `load_field_from_class` 在迭代器基类重写一次、全子类共享（走 Iterator bootstrap 类表）；`load_field` / `load_field_bound` 继承 Object 的默认查询与绑定；`repr` 渲染 `<iterator>`；`equals` 默认地址判等。
 - 每源一个小子类、各持自然游标；**range 迭代器是唯一无源对象者**（range 不可变，ctor 期把端点拷成标量自足，`trace` 空体；方向构造期定向，from > to 即倒序）。
 - range 游标用 i64 容纳 i48 域外一位：有界区间合法终点产出后正常耗尽；无上界区间 `has_next` 恒真，产出 `kIntMax` 后再次 `next` 才经 `ctx.fail(IntegerOverflow, "integer result out of range")` 报错，不回绕、不提前拒绝合法终点。
-- map 迭代序 unspecified（非定序哈希表），map 迭代器产出 `[k, v]` 二元 list；迭代中变更容器不设防。
+- map 迭代序 unspecified（非定序哈希表），map 迭代器产出 `[k, v]` 二元 list。迭代器只持源 Map 与数字扫描位置，不检测源 Map 的修改。遍历中增删键或清空后，不保证结果完整、去重、产出数量或正常完成；覆写已有值允许继续遍历，后续读取看到新值。
+- Map 的 `has_next` 与 `next` 每次经 [HashTable](memory.md#memoryhashtablehpp) 的 `scan_from` 扫描当前有效条目，不跨调用保留槽位引用；无条目时 `has_next` 返回 false，`next` 报 `IterationExhausted`。条目副本中的键值经源 Map 保持 GC 可达，扫描与产出之间不调用用户代码。修改后的遍历仍须保证读取安全，原因见[迭代器笔记](../notes/object/iterator.md)。
+- List 迭代器按当前长度和下标动态读取，插入或删除可能造成重复或跳过，追加可以延长遍历。String 与 Range 的源内容不可变。
 - **协议三方法（`iter`/`has_next`/`next`）是类表方法，不为迭代协议另开 Object 虚函数**：① 方法必须一等（`var n = it.next; n()` 虚函数做不了）；② 与用户类统一，单一派发路径；③ VM 内部无迭代消费者（解构走下标、GC 不迭代），双通道纯漂移风险；④ 能实现 `iter` 的对象必已支持成员查找、必已有方法表。
 - **形态判据 = 每源子类 + 纯虚契约**：单一 `ObjIterator{source, cursor}` 兼多义、按类型 `switch` 分派，违背引擎缝「不按子类型分型」。游标必须随迭代器走--容器自带游标会让嵌套遍历同一容器互相串扰。
 - 语言方法面（has_next/next）住 `runtime/builtins/IteratorClass`。

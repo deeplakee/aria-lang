@@ -10,7 +10,7 @@
 
 namespace aria {
 
-    ObjMapIterator::ObjMapIterator(ObjMap* map) : ObjIterator{}, map_{map}, cursor_{map->table().begin()} {
+    ObjMapIterator::ObjMapIterator(ObjMap* map) : ObjIterator{}, map_{map}, position_{0} {
         ASSERT(map != nullptr, "map must not be null");
     }
 
@@ -20,20 +20,19 @@ namespace aria {
 
     usize ObjMapIterator::size() const noexcept { return sizeof(ObjMapIterator); }
 
-    bool ObjMapIterator::has_next() const noexcept { return cursor_ != map_->table().end(); }
+    bool ObjMapIterator::has_next() const noexcept { return map_->table().scan_from(position_).has_value(); }
 
     Opt<Value> ObjMapIterator::next(AriaExeContext& ctx) {
-        // 耗尽 fail-fast(仅手写滥用触此)。
-        if (!has_next()) {
+        const auto result = map_->table().scan_from(position_);
+        if (!result) {
             return ctx.fail(ErrorCode::IterationExhausted, "iterator exhausted");
         }
-        const auto& [key, value] = *cursor_;
-        ++cursor_;
+        position_ = result->next_position;
         // GC 时序:迭代器于调用方槽 0 栈根、map 经其 trace 可达(键值随之);new_list 顶部 maybe_collect
         // 时 list 未诞生,push 两元素(trivial 不触 GC)后随返回值写回槽发布,窗口内无 GC 点。
         const auto list = new_list(ctx.gc());
-        list->elements().push(key);
-        list->elements().push(value);
+        list->elements().push(result->entry.key);
+        list->elements().push(result->entry.value);
         return Value::from_obj(list);
     }
 

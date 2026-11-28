@@ -212,7 +212,7 @@ N 短变体与通用形态语义逐位一致，选择收口在 `CodeUnit::emit_l
 | 操作码 | 操作数 | 栈效应 | 语义 |
 | :--- | :--- | :--- | :--- |
 | `MAKE_CLASS` | `name:u16` | `[super] -> [class]` | 从栈顶读取 super，保留它作为分配时的 GC 根；建好 `ObjClass` 后覆写原槽。无显式父类时编译器先发 `LOAD_REG ObjectClass`；**内建容器五类（List/Map/String/Range/Iterator）不可作 super**（`cannot inherit from built-in class '<name>'`）、非类 super 报 `TypeMismatch`（均运行期错误） |
-| `MAKE_METHOD` | `name:u16` | `[class, method] -> [class]` | 弹方法闭包、注册为实例方法（**仅实例方法、仅收 Aria 函数**）；戳 `defining_class`（一职双任：super 来源 + 方法性标记）。命中 `"init"` 时经 `set_field` 同步 `ObjClass.init_`；`class` 留栈继续接收成员 |
+| `MAKE_METHOD` | `name:u16` | `[class, method] -> [class]` | 弹方法闭包、经 `set_field` 注册为实例方法（**仅实例方法、仅收 Aria 函数**）；戳 `defining_class`（一职双任：super 来源 + 方法性标记）；`class` 留栈继续接收成员 |
 | `MAKE_STATIC` | `name:u16` | `[class, value] -> [class]` | 弹值存为静态变量或静态方法；**不戳** `defining_class` ⟹ 静态槽持函数值读恒原值 |
 | `LOAD_SUPER_FIELD` | `name:u16` | `[] -> [v]` | `this` 取帧槽 0，父类取当前闭包的 `defining_class->superclass`，沿父链查 `name`；带方法戳的闭包绑成 `ObjBoundMethod`，其余原值直读 |
 | `PREPARE_METHOD` | `name:u16` | `[recv] -> [recv, target]` | 两段式第一段：接收者在栈顶（实参尚未求值），经 `Object::load_field` 取被调值压栈 |

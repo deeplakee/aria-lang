@@ -257,7 +257,9 @@ namespace aria {
         ctx.peek(argc)      = Value::from_obj(klass);
         const auto instance = new_instance(ctx.gc(), klass);
         ctx.peek(argc)      = Value::from_obj(instance); // 实例接手保活类,同时成为 init 的 this
-        return call_value(ctx, klass->init(), argc);
+        const auto init     = klass->find_field(ctx.str<"init">());
+        ASSERT(init.has_value(), "class chain has no 'init' member");
+        return call_value(ctx, *init, argc);
     }
 
     bool Eval::call_bound_method(AriaExeContext& ctx, const ObjBoundMethod* bound, const u8 argc) {

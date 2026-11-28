@@ -10,7 +10,7 @@ namespace aria {
     class GC;
     class ObjString;
 
-    // 类成员沿父链读取、在本类写入遮蔽；init 在构造时取父类快照，后续不随父类变更。
+    // 类成员沿父链读取、在本类写入遮蔽。
     class ObjClass final : public Object {
     public:
         ObjClass(GC& gc, ObjString* name, ObjClass* super);
@@ -27,12 +27,7 @@ namespace aria {
             return superclass_;
         }
 
-        [[nodiscard]]
-        Value init() const noexcept {
-            return init_;
-        }
-
-        // 只写本类表；写入 init 时同步构造器快照。
+        // 只写本类表。
         void set_field(ObjString* name, Value value);
 
         void trace(GC& gc) const noexcept override;
@@ -66,7 +61,6 @@ namespace aria {
         ObjString*    name_;       // 类名(intern 驻留;显示名;指针恒非空)
         ObjClass*     superclass_; // 父类(唯 Object 根为 nullptr;运行期注入后不可变)
         AriaHashTable field_;      // 类级成员表(惰性分配;单数 field_ 区分 ObjInstance.fields_)
-        Value         init_;       // 构造器方法值(闭包/原生)
     };
 
     // 调用方须根化 name 与 super；StringView 重载内部根化新建名称。

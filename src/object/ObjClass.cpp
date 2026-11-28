@@ -2,7 +2,6 @@
 
 #include <format>
 
-#include "aria.hpp"
 #include "memory/GC.hpp"
 #include "object/ObjString.hpp"
 #include "runtime/ObjMovement.hpp"
@@ -11,24 +10,17 @@
 namespace aria {
 
     ObjClass::ObjClass(GC& gc, ObjString* name, ObjClass* super) :
-        Object{ObjType::CLASS}, name_{name}, superclass_{super}, field_{&gc},
-        init_{super != nullptr ? super->init() : Value::nil_val()} {
-        // init_ 快照语义:构造期自 super 派生,此后父 init 变更不传导(Object 根出厂 nil 由 bootstrap 设);
-        // ctor 内读 super->init() 纯读无分配 -- new_object 后 ctor 运行其间无 GC 点。
+        Object{ObjType::CLASS}, name_{name}, superclass_{super}, field_{&gc} {
         ASSERT(name != nullptr, "class name must not be null");
     }
 
     void ObjClass::set_field(ObjString* name, const Value value) {
         field_.set(Value::from_obj(name), value); // 继承名/新名新建键、本类已有原槽更新、父表不动
-        if (name->view() == kInitName) {
-            init_ = value;
-        }
     }
 
     void ObjClass::trace(GC& gc) const noexcept {
         gc.mark_object(name_);
         gc.mark_object(superclass_); // Object 根为 nullptr,mark_object 容 nullptr
-        gc.mark_value(init_);        // 构造器方法值(闭包/原生装箱)
         field_.trace(gc);            // 遍历占用槽 mark_value(key+value);方法闭包的 defining_class 经其 trace 级联
     }
 
@@ -55,7 +47,7 @@ namespace aria {
     Opt<Value> ObjClass::load_field_bound(AriaExeContext& ctx, ObjString* name) { return load_field(ctx, name); }
 
     bool ObjClass::store_field(AriaExeContext& ctx, ObjString* name, const Value value) {
-        set_field(name, value); // 继承名/新名新建键、本类已有原槽更新、父表不动;"init" 同步内聚于此
+        set_field(name, value);
         return true;
     }
 

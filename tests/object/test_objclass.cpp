@@ -84,7 +84,7 @@ TEST(ObjClass, Basics) {
     EXPECT_EQ(klass->type(), aria::ObjType::CLASS);
     EXPECT_EQ(klass->name(), name); // intern 同指针
     EXPECT_EQ(klass->superclass(), nullptr);
-    EXPECT_TRUE(klass->init().is_nil()); // ctor 自 super 派生:根态(super==nullptr)出厂 nil,由 bootstrap 经 set_field 设
+    EXPECT_FALSE(klass->find_field(name).has_value());
 }
 
 TEST(ObjClass, SuperclassInjects) {
@@ -233,7 +233,7 @@ TEST(ObjClass, TraceStressKeepsStaticsInitAndSuper) {
         guard.push(init);
         ikey = new_string(gc, "init");
         guard.push(ikey);
-        sub->set_field(ikey, Value::from_obj(init)); // 落表 + 同步 init_(set_field 单一写入口)
+        super->set_field(ikey, Value::from_obj(init));
         constant = new_string(gc, "a long constant string beyond sso padding"); // 建时 collect:在根者存活
         guard.push(constant);
         init->proto()->unit().add_constant(Value::from_obj(constant)); // push 走 trivial 分配不触 GC
@@ -255,7 +255,9 @@ TEST(ObjClass, TraceStressKeepsStaticsInitAndSuper) {
     EXPECT_EQ(gc.bytes_allocated(), before);
     EXPECT_EQ(sub->superclass(), super); // 父类经链标存活
     EXPECT_EQ(constant->view(), "a long constant string beyond sso padding");
-    EXPECT_TRUE(value_identical(sub->init(), Value::from_obj(init))); // set_field 同步:表槽/init_ 一致
+    const auto inherited_init = sub->find_field(ikey);
+    ASSERT_TRUE(inherited_init.has_value());
+    EXPECT_TRUE(value_identical(*inherited_init, Value::from_obj(init)));
     EXPECT_EQ(method->defining_class(), sub);
     auto vfound = sub->load_field(*vm.current_context(), vkey);
     ASSERT_TRUE(vfound.has_value());
@@ -296,32 +298,32 @@ TEST(ObjClass, UnrootedClassSwept) {
 
 // ---- 成员访问协议 override ----
 
-// 构造期 init 派生:ObjClass 构造函数自 super 派生 init_ -- super 非空出厂即继承父 init_ 当前值
-// (快照语义,此后父 init 变更不传导);Object 根态出厂 nil,由 bootstrap 经 set_field 设(行为由
-// test_ariavm 的 InstantiateNoInitUsesSeededNativeInit/InheritanceOverrideAndSuperCall 钉)。
-TEST(ObjClass, CtorDerivesInitFromSuper) {
-    GC   gc;
+TEST(ObjClass, InitLookupTracksSuperclassChanges) {
+    GC gc;
+    gc.set_stress(true);
     auto guard = gc.make_guard();
 
     auto base = make_class(gc, "Base");
     guard.push(base);
-    auto pre = make_class(gc, "Pre", base); // 建于父 init 设值前:ctor 快照为 nil
-    guard.push(pre);
+    auto child = make_class(gc, "Child", base);
+    guard.push(child);
+    auto init_key = new_string(gc, "init");
+    guard.push(init_key);
+    EXPECT_FALSE(child->find_field(init_key).has_value());
 
     auto base_init = make_closure(gc, "init", 0);
     guard.push(base_init);
-    auto init_key = new_string(gc, "init");
-    guard.push(init_key);
     base->set_field(init_key, Value::from_obj(base_init));
+    const auto inherited_init = child->find_field(init_key);
+    ASSERT_TRUE(inherited_init.has_value());
+    EXPECT_TRUE(value_identical(*inherited_init, Value::from_obj(base_init)));
 
-    auto sub = make_class(gc, "Sub", base); // ctor 自 super 派生:出厂即继承父 init 当前值
-    guard.push(sub);
-    EXPECT_TRUE(value_identical(sub->init(), Value::from_obj(base_init)));
-    EXPECT_TRUE(pre->init().is_nil()); // 快照语义:base 后设 init 不传导回已建的子类
-
-    auto root = make_class(gc, "Rootless", nullptr); // Object 根态:出厂 nil(bootstrap 经 set_field 设)
-    guard.push(root);
-    EXPECT_TRUE(root->init().is_nil());
+    auto replacement = make_closure(gc, "replacement", 0);
+    guard.push(replacement);
+    base->set_field(init_key, Value::from_obj(replacement));
+    const auto updated_init = child->find_field(init_key);
+    ASSERT_TRUE(updated_init.has_value());
+    EXPECT_TRUE(value_identical(*updated_init, Value::from_obj(replacement)));
 }
 
 // load_field 读穿透:沿链直读(静态值/方法闭包原样),全链 miss 以类措辞 fail
@@ -365,10 +367,8 @@ TEST(ObjClass, LoadFieldProtocolReadsThroughChain) {
     EXPECT_TRUE(msg.contains("<class Sub> has no member 'missing'"));
 }
 
-// store_field 写遮蔽 + 动态新增 + init 同步:新名字落本类自身表;继承名新建遮蔽键、父表
-// 不动;"init" 命中同步 init_(表槽/init_ 一致由对象自维护)。恒成功;fail 通道经 base 读
-// 新名 miss 断言钉住(码 + 类措辞)。
-TEST(ObjClass, StoreFieldShadowsCreatesAndSyncsInit) {
+// 写入继承名只遮蔽本类，父类不受影响。
+TEST(ObjClass, StoreFieldShadowsAndCreates) {
     AriaVM vm;
     auto&  gc    = vm.gc();
     auto   guard = gc.make_guard();
@@ -411,20 +411,23 @@ TEST(ObjClass, StoreFieldShadowsCreatesAndSyncsInit) {
     EXPECT_EQ(code, ErrorCode::UndefinedProperty);
     EXPECT_TRUE(msg.contains("<class Base> has no member 'nope'"));
 
-    // "init" 命中同步 init_。
     auto init_key = new_string(gc, "init");
     guard.push(init_key);
     auto init = make_closure(gc, "init", 0);
     guard.push(init);
-    base->set_field(init_key, Value::from_obj(init)); // 链上有 init 槽(set_field 亦同步 base 的 init_)
+    base->set_field(init_key, Value::from_obj(init));
     auto init2 = make_closure(gc, "init2", 0);
     guard.push(init2);
     EXPECT_TRUE(sub->store_field(*vm.current_context(), init_key, Value::from_obj(init2))); // 继承名遮蔽
-    EXPECT_TRUE(value_identical(sub->init(), Value::from_obj(init2)));                      // init_ 同步为遮蔽值
+    const auto shadowed_init = sub->find_field(init_key);
+    ASSERT_TRUE(shadowed_init.has_value());
+    EXPECT_TRUE(value_identical(*shadowed_init, Value::from_obj(init2)));
 
-    // 非可调用 init 亦放行(init Value 化):表槽/init_ 一致,实例化期由 call_value 兜底。
+    // 非可调用值仍遮蔽父类，调用时才报错。
     EXPECT_TRUE(sub->store_field(*vm.current_context(), init_key, Value::from_int(5)));
-    EXPECT_TRUE(value_identical(sub->init(), Value::from_int(5)));
+    const auto non_callable_init = sub->find_field(init_key);
+    ASSERT_TRUE(non_callable_init.has_value());
+    EXPECT_TRUE(value_identical(*non_callable_init, Value::from_int(5)));
 }
 
 // 普通成员只查模板链;元类独有条目仅供所属类查询口访问。

@@ -1,0 +1,4 @@
+def Base { init() {} }
+def Child : Base {}
+Base.init = 42;
+Child();

@@ -7,6 +7,7 @@ namespace aria::str_table {
 
     // VM 常量串注册表:VM 运行期按名取用、须恒久存活的字符串常量。
     inline constexpr StringView kConstants[] = {
+            "init",        // 构造器
             "__add__",     // binary +
             "__sub__",     // binary -
             "__mul__",     // binary *

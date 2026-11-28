@@ -1,0 +1,48 @@
+def Base {
+    init(value) { this.value = value; }
+}
+def Child : Base {}
+def Grandchild : Child {}
+def Override : Base {
+    init(value) { this.value = value + 100; }
+}
+def Replacement {
+    init(value) { this.value = value * 2; }
+}
+
+var existing = Child(3);
+Base.init = Replacement.init;
+assert(Child.init === Base.init);
+assert(Base(3).value == 6);
+assert(Child(3).value == 6);
+assert(Grandchild(3).value == 6);
+assert(Override(3).value == 103);
+assert(existing.value == 3);
+
+// 换到其他类的方法后，super 仍从该方法的定义类起查。
+def ReplacementBase {
+    init(value) { this.value = value + 10; }
+}
+def ReplacementChild : ReplacementBase {
+    init(value) {
+        super.init(value);
+        this.value += 1;
+    }
+}
+Base.init = ReplacementChild.init;
+assert(Child(3).value == 14);
+assert(Grandchild(3).value == 14);
+
+// 构造器在实参求值后解析，实参中的类表修改对本次构造生效。
+fun patch_during_argument() {
+    Base.init = Replacement.init;
+    return 4;
+}
+assert(Child(patch_during_argument()).value == 8);
+
+def PairInit {
+    init(left, right) { this.total = left + right; }
+}
+Base.init = PairInit.init;
+assert(Child(2, 3).total == 5);
+assert(Grandchild(4, 5).total == 9);

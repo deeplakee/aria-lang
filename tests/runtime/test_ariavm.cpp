@@ -1737,10 +1737,8 @@ TEST_F(AriaVMStress, OpenUpvalueChainSurvivesGcWithDeadClosure) {
 // 类机制(手写 emit)。全部跑在 AriaVMStress 下,每个 new_object 触发 collect,顺带锻炼
 // bootstrap 根 / 实例化快慢路径 / LOAD_FIELD 现场绑定 / 超类链的分配安全。
 
-// 无自定义 init 的类(无成员):LOAD_REG ObjectClass + MAKE_CLASS 后 Foo() -- ctor 自 super 派生继承
-// Object 的原生 no-op init,call_class 槽 0 原位换实例后 call_value 走 call_native_fn 同步
-// 调用(no-op 不写返回槽,this 原样即返回值),不进帧、留空 ObjInstance。
-TEST_F(AriaVMStress, InstantiateNoInitUsesSeededNativeInit) {
+// Object 的原生空 init 不写返回槽，实例化保留新实例作为结果。
+TEST_F(AriaVMStress, InstantiateNoInitUsesInheritedNativeInit) {
 
     auto&     gc    = vm.gc();
     auto      fn    = new_fn_proto(gc, "<main>", 0);
@@ -1763,8 +1761,11 @@ TEST_F(AriaVMStress, InstantiateNoInitUsesSeededNativeInit) {
     ASSERT_NE(inst, nullptr);
     EXPECT_EQ(inst->klass()->name()->view(), "Foo");
     EXPECT_EQ(inst->klass()->superclass(), vm.object_class()); // 无显式父类 -> Object 根
-    // seed = Object 的原生 no-op init(MAKE_CLASS 继承,Value 经 === 判同):
-    EXPECT_TRUE(aria::value_identical(inst->klass()->init(), vm.object_class()->init()));
+    const auto inherited_init = inst->klass()->find_field(vm.current_context()->str<"init">());
+    const auto root_init      = vm.object_class()->find_field(vm.current_context()->str<"init">());
+    ASSERT_TRUE(inherited_init.has_value());
+    ASSERT_TRUE(root_init.has_value());
+    EXPECT_TRUE(aria::value_identical(*inherited_init, *root_init));
     // no-op init 留空实例:任一名字 load_field_bound 全链 miss(miss 的 fail 装箱是分配点,实例先入根)。
     guard.push(inst);
     auto nope = new_string(gc, "nope");
@@ -1820,7 +1821,7 @@ TEST_F(AriaVMStress, InstantiateInitSetsThisField) {
         cu.emit_byte(kObjectClassOffset, 1);
         emit_named(cu, OpCode::MAKE_CLASS, foo); // [Foo]
         emit_closure(cu, cu.add_constant(Value::from_obj(init)));
-        emit_named(cu, OpCode::MAKE_METHOD, init_name); // [Foo](注册 init,覆盖 seed)
+        emit_named(cu, OpCode::MAKE_METHOD, init_name); // [Foo](注册本类 init)
         emit_global(cu, OpCode::DEF_GLOBAL, foo);       // []
         emit_global(cu, OpCode::LOAD_GLOBAL, foo);      // [Foo]
         // [Foo, 7]
@@ -1950,7 +1951,7 @@ TEST_F(AriaVMStress, InheritanceOverrideAndSuperCall) {
         emit_global(cu, OpCode::DEF_GLOBAL, base_name);
         // Sub : Base(父类经 LOAD_GLOBAL 运行期解析),覆写 m
         emit_global(cu, OpCode::LOAD_GLOBAL, base_name); // [Base]
-        emit_named(cu, OpCode::MAKE_CLASS, sub_name);    // [Sub](seed = Base 的 init)
+        emit_named(cu, OpCode::MAKE_CLASS, sub_name);    // [Sub]
         emit_closure(cu, cu.add_constant(Value::from_obj(sub_m)));
         emit_named(cu, OpCode::MAKE_METHOD, m_name);
         emit_global(cu, OpCode::DEF_GLOBAL, sub_name);
@@ -2474,8 +2475,7 @@ TEST_F(AriaVMStress, MakeClassNonClassSuperErrors) {
     EXPECT_EQ(out.error().code(), ErrorCode::TypeMismatch);
 }
 
-// 类上 init 赋值为非可调用值:init Value 化后赋值**放行**(store_field 同步 init_,
-// 表槽/init_ 一致),实例化时 call_value 分发报 CallNonCallable 兜底。
+// 非可调用 init 允许写入，实例化时由 call_value 报错。
 TEST_F(AriaVMStress, ClassInitAssignNonCallableErrorsOnInstantiate) {
 
     auto&     gc        = vm.gc();
@@ -2491,12 +2491,12 @@ TEST_F(AriaVMStress, ClassInitAssignNonCallableErrorsOnInstantiate) {
     emit_global(cu, OpCode::LOAD_GLOBAL, foo); // [Foo]
     // [Foo, 5](非可调用值)
     emit_imm(cu, 5);
-    emit_named(cu, OpCode::STORE_FIELD, init_name); // [5](赋值放行:init_ 同步为 5)
+    emit_named(cu, OpCode::STORE_FIELD, init_name); // [5]
     // []
     cu.emit_op(OpCode::POP, 1);
     emit_global(cu, OpCode::LOAD_GLOBAL, foo); // [Foo]
     cu.emit_op(OpCode::CALL, 1);
-    cu.emit_byte(0, 1); // 实例化:call_value(init_=5) -> CallNonCallable
+    cu.emit_byte(0, 1); // 非可调用 init 报 CallNonCallable
     cu.emit_op(OpCode::RETURN, 1);
 
     const auto out = vm.run(fn);
@@ -2822,10 +2822,7 @@ TEST_F(AriaVMStress, SuperReadsStaticMember) {
     EXPECT_EQ(out->as_int(), 1);
 }
 
-// 原生 init 注册走类上赋值路径(MAKE_METHOD 仅收闭包,原生落表经 STORE_FIELD):
-// init Value 化后**合法** -- set_field 命中 "init" 同步 init_,实例化经 call_value 走
-// call_native_fn:槽 0 = this(echo 校验接收者是实例后覆写返回 1),原生 init 的返回值
-// 即实例化结果(不写槽即返回 this,写槽可返回任意值)。
+// 原生 init 的返回值即实例化结果；不写返回槽时保留 this。
 TEST_F(AriaVMStress, NativeInitInstantiates) {
 
     auto&      gc        = vm.gc();
@@ -2843,7 +2840,7 @@ TEST_F(AriaVMStress, NativeInitInstantiates) {
     cu.emit_op(OpCode::LOAD_CONST, 1);
     // [Foo, native]
     cu.emit_word(nf, 1);
-    emit_named(cu, OpCode::STORE_FIELD, init_name); // [native](赋值放行:"init" 同步 init_)
+    emit_named(cu, OpCode::STORE_FIELD, init_name); // [native]
     // []
     cu.emit_op(OpCode::POP, 1);
     emit_global(cu, OpCode::LOAD_GLOBAL, foo); // [Foo]

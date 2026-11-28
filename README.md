@@ -54,7 +54,7 @@ println("n = ${1 + 1}, next = ${next()}");                     # n = 2, next = 4
 - 动态类型：`nil` / `bool` / `int` / `float` / `string`（UTF-8）/ `list` / `map` / `range`，
   以及函数、类、模块等对象类型。
 - 函数是一等值：`fun(x) { ... }` lambda、默认参数、`...varargs`；闭包捕获即引用。
-- 类：`def` 定义，`init` 构造器，`super` 单继承；运算符、调用与显示均可重载。
+- 类：`def` 定义，`init` 构造器沿当前类链查找，`super` 单继承；运算符、调用与显示均可重载。
 - 控制流：`if` / `while` / C 风格 `for` / `for-in` / `break` / `continue` / `match`；
   `if` 与 `match` 也能作表达式。
 - 解构：`var [a, b] = ...`、`[a, b] = [b, a]`、`for ([k, v] in map)`，支持嵌套、`_` 与 `...rest`。

@@ -42,7 +42,7 @@ paths:
 
 **类型头声明序**（各子类型统一，`.cpp` 定义序同序）：特殊成员（ctor / dtor）-> 非虚访问器与写入器 -> `Object` 协议 override（**严格按 `Object.hpp` 的声明序**：`trace`、`size`、`equals`、`repr`、`load_field_from_class`、`load_field`、`load_field_bound`、`store_field`、`load_index`、`store_index`）-> 本类型自有虚函数（如 `ObjIterator` 的 `has_next` / `next`）-> private 辅助函数 -> **数据成员（类定义收尾）**。故每个类恒为「一个 public 段 + 一个收尾的 private 段」（`ObjIterator` 收尾段是 protected，它是抽象基类）。
 
-**仅类型内部消费的辅助留 private**（`ObjString::slice`、`ObjList::slice`），不按「可能有用」外放；`ObjClass::find_field` 是**公开**的纯查询原语（沿 super 链、无分配、不 fail），实例链腿与元类腿两路消费（见「`init_` 派生」）。const 重载的容器访问器按实际消费面取舍。`Object` 的四个字段（GC 侵入式链的 `next_` + `hash_` / `type_` / `is_marked_`）同样收在收尾 private 段，GC 取字段级访问经 `friend class GC`（sweep / free_all 直接取 `&next_` 摘链，链头 `objects_head_` 住 GC；其余三字段对外只经访问器）；**子类新增成员不得复用这四个名字**（`ObjUpvalue::next_open_` 就是为此避让）。
+**仅类型内部消费的辅助留 private**（`ObjString::slice`、`ObjList::slice`），不按「可能有用」外放；`ObjClass::find_field` 是**公开**的纯查询原语（沿 super 链、无分配、不 fail），实例链腿与元类腿两路消费。const 重载的容器访问器按实际消费面取舍。`Object` 的四个字段（GC 侵入式链的 `next_` + `hash_` / `type_` / `is_marked_`）同样收在收尾 private 段，GC 取字段级访问经 `friend class GC`（sweep / free_all 直接取 `&next_` 摘链，链头 `objects_head_` 住 GC；其余三字段对外只经访问器）；**子类新增成员不得复用这四个名字**（`ObjUpvalue::next_open_` 就是为此避让）。
 
 ### 错误与文案契约
 
@@ -93,12 +93,14 @@ paths:
 - 原生函数沿用同一 `defining_class_` 判据：`register_class_methods` 设置注册类，`new_function` 默认与 `register_class_functions` 保持 nullptr。成员赋值不重写归属，trace 标记定义类；不设通用接收者归属校验。
 - 自动绑定统一经 `try_as_method` 取出带实例方法标记的函数；普通函数或已有 BoundMethod 原样返回。`super` 读取也用此判据。显式构造 BoundMethod 只要求函数指针非空。
 
-### `init_` 派生
+### 构造器查询
 
-- `ObjClass::init_` 是 `Value`（闭包 / 原生皆可），实例化统一走 `call_value` 分发；类上赋非可调用值亦放行，实例化时 `call_value` 报 CallNonCallable 兜底。
-- 写点**全在对象内**：构造期自 super 派生（**快照语义**：此后父 init 变更不传导；Object 根 super == nullptr 出厂 nil，由 bootstrap 经 `set_field` 设）+ `set_field` 命中 "init" 同步。
-- **工厂纯分配不 seed**；无 `set_init` 可变器；`call_value` CLASS 分支消费。
-- `set_field` 是类成员**创建路径的唯一公开写入口**（MAKE_STATIC / MAKE_METHOD 注册、bootstrap 设 init、`store_field` 落表三路共用；落本类自身表不沿链，命中 "init" 同步 `init_`）；`find_field` 是纯查询原语（沿 super 链、无分配、不 fail、公开；实例链腿与元类腿两路消费）。
+- `init` 是类成员表中的普通 `Value`，可保存脚本函数、原生函数或其他值。类不单独缓存构造器。
+- `Eval::call_class` 在实参求值完成、新实例入槽保活后，经 `ObjClass::find_field` 从被调用类沿当前父链查询 `init`，再以实例为槽 0 接收者交 `call_value` 分派。Object 根类预置该成员，完整类链须命中，缺失由 ASSERT 检查内部不变量。查询不绑定方法、不回退 Class 元类。
+- 子类未覆盖时，父类改写 `init` 对下一次实例化生效；子类自身的 `init` 遮蔽父类，命中 nil 或其他非可调用值也不回退，调用时由 `call_value` 报 CallNonCallable。Object 根类的默认原生 `init` 经 bootstrap 写入成员表。
+- `set_field` 是类成员**创建路径的唯一公开写入口**（MAKE_STATIC / MAKE_METHOD 注册、bootstrap 注册与 `store_field` 共用），只写接收类自身表；继承查询经 `find_field` 沿当前父链读取。
+
+继承缓存的失效约束见[类对象笔记](../notes/object/objclass.md)。
 
 ### 类成员读写与绑定方法不缓存
 

@@ -34,8 +34,10 @@ Instance
 Class
 ```
 
-- `init` 是普通实例方法，`ClassName(args)` 实例化时被调。不写 `init` 则继承 `Object` 的
-  默认空实现（什么都不做）。
+- `init` 是普通实例方法，`ClassName(args)` 实例化时被调。不写 `init` 则沿父链继承，
+  最终可使用 `Object` 的默认空实现（什么都不做）。每次构造沿当前类链查找 `init`；
+  子类未覆盖时，父类改写构造器立即影响下一次实例化。子类自己的 `init` 即使为 `nil`
+  也会遮蔽父类，调用时报错。
 - 实例字段**动态**：`this.name = name` 这一句既是「创建」也是「赋值」，不需要提前声明。
 - 方法可以带默认参数与 varargs（第 4 章语法原样适用，`this` 占槽 0 不参与收集）。
 - `type()` 对一切实例返回 `"Instance"`、对类本身返回 `"Class"`，不区分类名。
@@ -247,6 +249,24 @@ def S { fun sm() { return super.x; } }
 
 ```text
 super.aria:1:27: Semantic: SuperOutsideMethod 'super' outside method
+```
+
+构造器与其他继承成员一样读取当前类表。下面改写父类后，已有子类也使用新构造器：
+
+```aria
+def Base { init() { this.value = 1; } }
+def Child : Base {}
+def Replacement { init() { this.value = 2; } }
+Base.init = Replacement.init;
+println(Base().value);
+println(Child().value);
+```
+
+输出：
+
+```text
+2
+2
 ```
 
 继承位是表达式，所以基类可以经容器成员、函数调用或括号包裹取得：

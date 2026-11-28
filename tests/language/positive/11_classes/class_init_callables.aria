@@ -1,0 +1,20 @@
+def Base {}
+def Child : Base {}
+
+// 普通函数与原生工厂的返回值直接成为构造结果。
+Base.init = fun(value) { return value + 1; };
+assert(Base(5) == 6);
+assert(Child(5) == 6);
+
+Base.init = List.init;
+assert(Child.init === List.init);
+var values = Child(1, 2, 3);
+assert(is_a(values, List));
+assert(values == [1, 2, 3]);
+
+// 恢复继承的 Object.init 后仍返回新建实例。
+Base.init = Object.init;
+var instance = Child();
+assert(is_a(instance, Child));
+instance.value = 7;
+assert(instance.value == 7);

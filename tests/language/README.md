@@ -107,6 +107,8 @@ ctest 条目（相对路径 `/` 换 `_`，`ctest -N` 可读）。每个 VM 实�
   miss 走返回值不报错）；`remove_at(i)` 按位置移除返元素、负数从尾计数；`sort` 就地升序，域为全数值
   或全字符串（与比较算子同源），NaN 排最前；`find` 未命中返 nil（aria 有负下标，故「未命中返 -1」
   是 Python 式坑）、`find`/`contains`/`remove` 走 `==` 内容判定；`size`/`is_empty` 为元素数与空表谓词。
+  `join` 按当前长度与下标渲染；钩子可修改源列表，清空、移除、扩容、嵌套连接和异常退场
+  见 12_collections/list_join_reentrant_mutation 与 list_join_reentrant_errors。
 - **map 方法面**（size/is_empty/has/get/keys/values/pairs/remove/clear/iter）：**键判定一律走表内
   判等 `===`、与下标读同域**（int 1 与 f64 1.0 是不同键、可变对象作键按身份；判键方法不做 `==`
   内容相等，那是 list 的域）；`has(key)` 取 `has` 不取 `contains`（后者在 map 上「判键还是判值」

@@ -118,12 +118,15 @@ Int 的统一值域在 `aria.hpp` 定义。算术结果越界经 IntegerOverflow
 | 入口 | 契约 |
 | --- | --- |
 | `Eval::stringify` | 非对象直接渲染；对象从所属类链取 __str__ 并同步调用，返回值须为 String；失败返回 nullptr 并挂起错误 |
-| `Eval::concat_values` | 将各段经 stringify 渲染并临时根化，再定容拼接；输入元素由调用方保活，values 不得借用值栈 |
+| `Eval::concat_values` | 接收 AriaArray 引用，按当前长度与下标经 stringify 渲染；当前元素与渲染串临时根化，按实际片段数定容拼接 |
 | `run_build_string` | 在值栈原槽逐段换装为串；每次访问重取地址，跨渲染重入保活并避开搬迁 |
 | `execute_callable` | 私有钩子调用口，仅接受函数或绑定方法；由 execute_str_hook 验收显示结果 |
 
 stringify 返回的串本身没有临时根，调用方须在下个 GC 点前发布或根化。
-concat_values 可以借用容器缓冲，但渲染中用户代码修改该容器不设防；List 的 join 直接传入元素视图。
+List 的 join 将自身的 AriaArray 交给 concat_values；接收者与分隔串由原生调用区保活。
+每轮复制当前元素后执行显示钩子，回调返回后重新检查当前长度，不跨回调保留元素缓冲地址。
+插入或删除可能重复、跳过元素，追加可能延长遍历，清空可提前结束；异常透传，已发生的修改保留。
+临时根的嵌套约束见 [VM 笔记](../notes/runtime/vm.md#2-硬红线)。
 
 ## AriaVM 宿主
 

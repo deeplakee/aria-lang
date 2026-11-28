@@ -7,6 +7,7 @@
 
 namespace aria {
 
+    class AriaArray;
     class AriaVM;
     class ObjBoundMethod;
     class ObjClass;
@@ -34,10 +35,10 @@ namespace aria {
         [[nodiscard]]
         static ObjString* stringify(AriaExeContext& ctx, Value value);
 
-        // 渲染并拼接各段，临时串由本函数保活，输入元素由调用方保活。
-        // values 不得借用可能在渲染重入时搬迁的值栈。
+        // 按当前长度与下标渲染并拼接；调用方须保活 values 所属对象与 sep。
+        // 当前元素和临时串由本函数保活；nullptr 表示错误已挂起。
         [[nodiscard]]
-        static ObjString* concat_values(AriaExeContext& ctx, Span<const Value> values, StringView sep);
+        static ObjString* concat_values(AriaExeContext& ctx, const AriaArray& values, StringView sep);
 
     private:
         // 调用区为 [callee, a1..aN]。call_* 失败时错误已挂起，成功时可能切换上下文。

@@ -1,0 +1,43 @@
+// join 每轮读取当前长度与下标，渲染中修改源 List 后仍安全读取。
+def ClearOnString {
+    init(values) { this.values = values; }
+    __str__() {
+        this.values.clear();
+        return "first";
+    }
+}
+var values = [];
+values.push(ClearOnString(values));
+values.push([1, 2]);
+assert(values.join("::") == "first");
+assert(values.is_empty());
+
+def RemoveOnString {
+    init(values) { this.values = values; }
+    __str__() {
+        this.values.remove_at(0);
+        return "first";
+    }
+}
+values = [];
+values.push(RemoveOnString(values));
+values.push("skipped");
+values.push("last");
+assert(values.join(",") == "first,last");
+assert(values.size() == 2);
+
+def GrowOnString {
+    init(values) { this.values = values; }
+    __str__() {
+        this.values[1] = "updated";
+        for (var index = 0; index < 16; ++index) {
+            this.values.push(index);
+        }
+        return "h" + "ead";
+    }
+}
+values = [];
+values.push(GrowOnString(values));
+values.push("old");
+assert(values.join("|") == "head|updated|0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15");
+assert(values.size() == 18);

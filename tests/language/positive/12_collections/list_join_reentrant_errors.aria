@@ -1,0 +1,64 @@
+// 嵌套 join 与渲染失败后临时根和调用栈均正确退场，源 List 修改保留。
+def Prefix {
+    __str__() { return "pre" + "fix"; }
+}
+def ThrowOnString {
+    init(values) { this.values = values; }
+    __str__() {
+        this.values.clear();
+        throw [7, 8];
+    }
+}
+def NonString {
+    init(values) { this.values = values; }
+    __str__() {
+        this.values.clear();
+        return 42;
+    }
+}
+def NestedJoin {
+    init(values) { this.values = values; }
+    __str__() {
+        this.values.clear();
+        return [17, 23].join(":");
+    }
+}
+
+fun check_failures() {
+    var marker = 29;
+    var values = [Prefix()];
+    values.push(ThrowOnString(values));
+    values.push("removed");
+    var caught = false;
+    try {
+        values.join("|");
+    } catch (error) {
+        assert(error == [7, 8]);
+        caught = true;
+    }
+    assert(caught);
+    assert(values.is_empty());
+    assert(marker == 29);
+    assert([1, 2].join("+") == "1+2");
+
+    values.push(Prefix());
+    values.push(NonString(values));
+    caught = false;
+    try {
+        values.join("|");
+    } catch (error) {
+        assert(error.message() == "Runtime: TypeMismatch '__str__' must return a string, got Int");
+        caught = true;
+    }
+    assert(caught);
+    assert(values.is_empty());
+    assert(marker == 29);
+
+    values.push(Prefix());
+    values.push(NestedJoin(values));
+    values.push("removed");
+    assert(values.join("|") == "prefix|17:23");
+    assert(values.is_empty());
+    return marker + 1;
+}
+assert(check_failures() == 30);

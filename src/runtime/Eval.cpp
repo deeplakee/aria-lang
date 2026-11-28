@@ -28,6 +28,7 @@
 #include "runtime/opcode_profile.hpp"
 #include "util/io.hpp"
 #include "util/util.hpp"
+#include "value/AriaArray.hpp"
 #include "value/ObjBridge.hpp"
 #include "value/Value.hpp"
 
@@ -381,25 +382,34 @@ namespace aria {
         return execute_str_hook(ctx, value, *hook);
     }
 
-    ObjString* Eval::concat_values(AriaExeContext& ctx, const Span<const Value> values, const StringView sep) {
+    ObjString* Eval::concat_values(AriaExeContext& ctx, const AriaArray& values, const StringView sep) {
         // 逐段渲染时须临时根化返回串，跨后续渲染保活；驻留池仅为弱根。
         auto             guard = ctx.gc().make_guard();
         List<StringView> parts;
         usize            total = 0;
         parts.reserve(values.size());
-        for (const auto& element: values) {
-            const auto rendered = stringify(ctx, element);
+        for (usize index = 0; index < values.size(); ++index) {
+            const auto element  = values[index];
+            ObjString* rendered = nullptr;
+            {
+                auto element_guard = ctx.gc().make_guard();
+                if (element.is_obj()) {
+                    element_guard.push(element.as_obj());
+                }
+                rendered = stringify(ctx, element);
+            }
             if (!rendered) {
                 return nullptr;
             }
+            // 临时根按栈弹出；元素守卫先退场，再发布结果根，两者间无 GC 点。
             guard.push(rendered);
             const auto view = rendered->view();
             total += view.size();
             parts.push_back(view);
         }
 
-        if (!values.empty()) {
-            total += (values.size() - 1) * sep.size();
+        if (!parts.empty()) {
+            total += (parts.size() - 1) * sep.size();
         }
 
         auto builder = StringBuilder{ctx.gc()};
